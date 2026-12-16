@@ -40,7 +40,7 @@ input[type=file]{padding:6px}
 </style>
 </head>
 <body>
-<div id="ov"></div>
+<div id="ov"><div class="wrap"><div class="card"><h2>الجندي جروب</h2><p class="mut">جاري تحميل التطبيق...</p></div></div></div>
 <div id="app" class="wrap"></div>
 
 <script type="module">
@@ -57,22 +57,34 @@ const firebaseConfig = {
   appId: "1:851125018847:web:96e6f958f04b70db57496a"
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-
 const LOGO = "./1797464250866.jpg";
 
 let me = null, myDoc = null, usersMap = {}, ordersList = [], respMap = {}, tab = "orders", authErrMsg = "", busy = false;
 let unsubUsers = null, unsubOrders = null, unsubResp = {};
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-const phoneToEmail = p => {
-  const digits = String(p || "").replace(/\D/g, "");
-  return `${digits}@elgondy.app`;
-};
+const phoneToEmail = p => `${String(p || "").replace(/\D/g, "")}@elgondy.app`;
 const isValidPhone = p => /^01[0125]\d{8}$/.test(String(p || "").trim());
 const isValidNid = n => /^\d{14}$/.test(String(n || "").trim());
+
+function showFatal(errText) {
+  const ov = document.getElementById("ov");
+  if (!ov) return;
+  ov.style.display = "block";
+  ov.innerHTML = `<div class="wrap"><div class="card"><h2>الجندي جروب</h2><p class="bad">خطأ تشغيل: ${esc(errText)}</p></div></div>`;
+}
+
+window.addEventListener("error", ev => showFatal(ev.message || "خطأ غير متوقع"));
+window.addEventListener("unhandledrejection", ev => showFatal(ev.reason?.message || String(ev.reason || "خطأ غير متوقع")));
+
+let auth, db;
+try {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+} catch (e) {
+  showFatal(e.message || "تعذر تهيئة Firebase");
+}
 
 function compressImage(file, maxW = 800, quality = 0.72) {
   return new Promise((resolve, reject) => {
@@ -93,8 +105,7 @@ function compressImage(file, maxW = 800, quality = 0.72) {
         canvas.height = h;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL("image/jpeg", quality);
-        resolve(dataUrl);
+        resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.src = ev.target.result;
     };
@@ -319,165 +330,4 @@ function renderAuthScreen(mode = "login", regType = "worker") {
         const phone = document.getElementById("oPhone").value.trim();
         const pw = document.getElementById("oPass").value;
         if (!name) return showErr("اكتب الاسم");
-        if (!isValidPhone(phone)) return showErr("رقم التليفون لازم 11 رقم ويبدأ بـ 01");
-        if (!pw || pw.length < 6) return showErr("الباسورد لازم 6 أحرف أو أرقام على الأقل");
-        busy = true;
-        showErr("");
-        try {
-          const cfgSnap = await getDoc(doc(db, "config", "owner"));
-          if (cfgSnap.exists()) {
-            busy = false;
-            return showErr("حساب صاحب الجروب مسجل بالفعل");
-          }
-          const cred = await createUserWithEmailAndPassword(auth, phoneToEmail(phone), pw);
-          const uid = cred.user.uid;
-          await setDoc(doc(db, "config", "owner"), { uid });
-          await setDoc(doc(db, "users", uid), {
-            name,
-            nick: "",
-            phone,
-            area: "",
-            nid: "",
-            status: "ok",
-            role: "owner",
-            perms: { approve: true, orders: true, cards: true, pay: true },
-            createdAt: serverTimestamp()
-          });
-        } catch (e) {
-          showErr(e.message || "تعذر إنشاء حساب صاحب الجروب");
-        } finally {
-          busy = false;
-        }
-      };
-    }
-  }
-}
-
-function isStaff(docObj = myDoc) {
-  return docObj && docObj.status === "ok" && (docObj.role === "owner" || docObj.role === "admin");
-}
-function can(perm) {
-  if (!isStaff(myDoc)) return false;
-  if (myDoc.role === "owner") return true;
-  return Boolean(myDoc.perms && myDoc.perms[perm]);
-}
-
-function renderApp() {
-  document.getElementById("ov").style.display = "none";
-  const appEl = document.getElementById("app");
-  appEl.style.display = "block";
-
-  const roleLabel = myDoc.role === "owner" ? "صاحب الجروب" : (myDoc.role === "admin" ? "أدمن" : "عامل");
-  const pendingList = Object.entries(usersMap)
-    .map(([id, u]) => ({ id, ...u }))
-    .filter(u => u.status === "pending");
-
-  let navHtml = `<button class="${tab === "orders" ? "pri" : ""}" id="tOrders">الأوردرات</button>`;
-  if (can("approve")) {
-    navHtml += `<button class="${tab === "reqs" ? "pri" : ""}" id="tReqs">الطلبات (${pendingList.length})</button>`;
-  }
-  if (isStaff(myDoc)) {
-    navHtml += `<button class="${tab === "workers" ? "pri" : ""}" id="tWorkers">العمال</button>`;
-  }
-
-  appEl.innerHTML = `
-    <div class="card">
-      <div class="hdr">
-        <div class="row">
-          <img class="logo" src="${LOGO}" alt="لوجو">
-          <div>
-            <h2>${esc(myDoc.name)}</h2>
-            <div class="mut">${esc(roleLabel)} • <span class="ltr">${esc(myDoc.phone || "")}</span></div>
-          </div>
-        </div>
-        <button class="sm" id="btnLogout">خروج</button>
-      </div>
-      <div class="tabs">${navHtml}</div>
-    </div>
-    <div id="viewBody"></div>
-  `;
-
-  document.getElementById("btnLogout").onclick = () => signOut(auth);
-  document.getElementById("tOrders").onclick = () => { tab = "orders"; renderApp(); };
-  if (document.getElementById("tReqs")) document.getElementById("tReqs").onclick = () => { tab = "reqs"; renderApp(); };
-  if (document.getElementById("tWorkers")) document.getElementById("tWorkers").onclick = () => { tab = "workers"; renderApp(); };
-
-  const body = document.getElementById("viewBody");
-
-  if (tab === "orders") {
-    let createFormHtml = "";
-    if (can("orders")) {
-      createFormHtml = `
-        <div class="card">
-          <h2>أوردر جديد</h2>
-          <label>اسم الأوردر</label>
-          <input id="oTitle" placeholder="مثال: ماتش الأهلي - بوابات">
-          <label>التاريخ</label>
-          <input id="oDate" type="date">
-          <label>الوقت</label>
-          <input id="oTime" type="time">
-          <label>المكان</label>
-          <input id="oPlace" placeholder="المكان">
-          <label>العدد المطلوب</label>
-          <input id="oNeed" type="number" min="1" placeholder="مثال: 20">
-          <button class="pri" id="btnAddOrder" style="width:100%">نشر الأوردر</button>
-        </div>
-      `;
-    }
-
-    const ordersHtml = ordersList.length ? ordersList.map(o => {
-      const rObj = respMap[o.id] || {};
-      const yesList = Object.entries(rObj)
-        .filter(([, v]) => v && v.yes === true)
-        .map(([uid, v]) => ({ uid, ...v }))
-        .sort((a, b) => (a.t?.toMillis?.() || 0) - (b.t?.toMillis?.() || 0));
-
-      const need = Number(o.need || 0);
-      const myIdx = yesList.findIndex(x => x.uid === me.uid);
-      const myResp = rObj[me.uid];
-
-      let statusBadge = "";
-      if (myResp) {
-        if (myResp.yes === false) {
-          statusBadge = `<span class="pill">مش جاي</span>`;
-        } else if (myIdx !== -1 && myIdx < need) {
-          statusBadge = `<span class="pill ok">مؤكد (${myIdx + 1} من ${need})</span>`;
-        } else {
-          statusBadge = `<span class="pill warn">احتياطي رقم ${myIdx - need + 1}</span>`;
-        }
-      }
-
-      return `
-        <div class="card">
-          <div class="row" style="justify-content:space-between">
-            <h3>${esc(o.title)}</h3>
-            ${statusBadge}
-          </div>
-          <div class="mut">التاريخ: ${esc(o.date || "-")} | الوقت: ${esc(o.time || "-")} | المكان: ${esc(o.place || "-")}</div>
-          <div class="mut" style="margin-top:4px">المطلوب: ${need} | المؤكدون: ${Math.min(yesList.length, need)} | الاحتياطي: ${Math.max(0, yesList.length - need)}</div>
-          <div class="row" style="margin-top:10px">
-            <button class="sm ok btn-yes" data-oid="${esc(o.id)}">جاي</button>
-            <button class="sm btn-no" data-oid="${esc(o.id)}">مش جاي</button>
-            ${can("orders") ? `<button class="sm bad btn-del-order" data-oid="${esc(o.id)}">حذف</button>` : ""}
-          </div>
-        </div>
-      `;
-    }).join("") : `<div class="card"><p class="mut">مفيش أوردرات حالياً.</p></div>`;
-
-    body.innerHTML = createFormHtml + ordersHtml;
-
-    if (document.getElementById("btnAddOrder")) {
-      document.getElementById("btnAddOrder").onclick = async () => {
-        const title = document.getElementById("oTitle").value.trim();
-        const date = document.getElementById("oDate").value;
-        const time = document.getElementById("oTime").value;
-        const place = document.getElementById("oPlace").value.trim();
-        const need = Number(document.getElementById("oNeed").value);
-        if (!title || !need || need < 1) return alert("اكتب اسم الأوردر والعدد المطلوب");
-        await addDoc(collection(db, "orders"), {
-          title, date, time, place, need,
-          createdAt: serverTimestamp()
-        });
-        document.getElementById("oTitle").value = "";
-        document.getElementById("oPlace").value = "";
-        
+        if (!isValidPhone(phone))
