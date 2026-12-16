@@ -36,6 +36,7 @@ input[type=file]{padding:6px}
 #ov{position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;padding:14px}
 #app{display:none}
 .img-prev{max-width:140px;max-height:110px;border-radius:8px;border:1px solid var(--line);display:block;margin:4px 0 8px}
+.ltr{direction:ltr;unicode-bidi:embed;display:inline-block}
 </style>
 </head>
 <body>
@@ -118,7 +119,7 @@ function renderSetupScreen(statusNote = "") {
             <img class="logo" src="${LOGO}" alt="لوجو">
             <div>
               <h2>الجندي جروب</h2>
-              <div class="mut">${esc(me?.email || "")}</div>
+              <div class="mut ltr">${esc(me?.email || "")}</div>
             </div>
           </div>
           <button class="sm" id="btnLogoutSetup">خروج</button>
@@ -340,11 +341,11 @@ function renderAuthScreen(mode = "login") {
   }
 }
 
-function isStaff() {
-  return myDoc && myDoc.status === "ok" && (myDoc.role === "owner" || myDoc.role === "admin");
+function isStaff(docObj = myDoc) {
+  return docObj && docObj.status === "ok" && (docObj.role === "owner" || docObj.role === "admin");
 }
 function can(perm) {
-  if (!isStaff()) return false;
+  if (!isStaff(myDoc)) return false;
   if (myDoc.role === "owner") return true;
   return Boolean(myDoc.perms && myDoc.perms[perm]);
 }
@@ -363,7 +364,7 @@ function renderApp() {
   if (can("approve")) {
     navHtml += `<button class="${tab === "reqs" ? "pri" : ""}" id="tReqs">الطلبات (${pendingList.length})</button>`;
   }
-  if (isStaff()) {
+  if (isStaff(myDoc)) {
     navHtml += `<button class="${tab === "workers" ? "pri" : ""}" id="tWorkers">العمال</button>`;
   }
 
@@ -374,7 +375,7 @@ function renderApp() {
           <img class="logo" src="${LOGO}" alt="لوجو">
           <div>
             <h2>${esc(myDoc.name)}</h2>
-            <div class="mut">${esc(roleLabel)} • ${esc(myDoc.phone || "")}</div>
+            <div class="mut">${esc(roleLabel)} • <span class="ltr">${esc(myDoc.phone || "")}</span></div>
           </div>
         </div>
         <button class="sm" id="btnLogout">خروج</button>
@@ -558,7 +559,7 @@ function renderApp() {
         await deleteDoc(doc(db, "users", btn.dataset.uid));
       };
     });
-  } else if (tab === "workers" && isStaff()) {
+  } else if (tab === "workers" && isStaff(myDoc)) {
     const allUsers = Object.entries(usersMap).map(([id, u]) => ({ id, ...u }));
     body.innerHTML = `
       <div class="card">
@@ -588,28 +589,49 @@ function renderApp() {
   }
 }
 
-function attachListeners() {
+function attachListeners(userDocData) {
   if (unsubUsers) { unsubUsers(); unsubUsers = null; }
   if (unsubOrders) { unsubOrders(); unsubOrders = null; }
   Object.values(unsubResp).forEach(fn => fn && fn());
   unsubResp = {};
 
-  unsubUsers = onSnapshot(collection(db, "users"), snap => {
-    usersMap = {};
-    snap.forEach(d => { usersMap[d.id] = d.data(); });
-    myDoc = usersMap[me.uid] || null;
-    if (!myDoc) {
-      renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم...");
-      return;
-    }
-    if (myDoc.status !== "ok") {
-      renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`);
-      return;
-    }
-    renderApp();
-  }, err => {
-    setAuthError("تعذر قراءة بيانات المستخدمين: " + err.message);
-  });
+  const staffMode = isStaff(userDocData);
+
+  if (staffMode) {
+    unsubUsers = onSnapshot(collection(db, "users"), snap => {
+      usersMap = {};
+      snap.forEach(d => { usersMap[d.id] = d.data(); });
+      myDoc = usersMap[me.uid] || userDocData || null;
+      if (!myDoc) {
+        renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم...");
+        return;
+      }
+      if (myDoc.status !== "ok") {
+        renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`);
+        return;
+      }
+      renderApp();
+    }, err => {
+      setAuthError("تعذر قراءة بيانات المستخدمين: " + err.message);
+    });
+  } else {
+    unsubUsers = onSnapshot(doc(db, "users", me.uid), snap => {
+      myDoc = snap.exists() ? snap.data() : null;
+      if (!myDoc) {
+        usersMap = {};
+        renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم...");
+        return;
+      }
+      usersMap = { [me.uid]: myDoc };
+      if (myDoc.status !== "ok") {
+        renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`);
+        return;
+      }
+      renderApp();
+    }, err => {
+      setAuthError("تعذر قراءة بيانات حسابك: " + err.message);
+    });
+  }
 
   unsubOrders = onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), snap => {
     ordersList = [];
@@ -654,15 +676,17 @@ onAuthStateChanged(auth, async user => {
   }
 
   renderSetupScreen("جاري التحقق من بيانات حسابك...");
+  let initialDoc = null;
   try {
     const snap = await getDoc(doc(db, "users", me.uid));
     if (snap.exists()) {
-      myDoc = snap.data();
+      initialDoc = snap.data();
+      myDoc = initialDoc;
     }
   } catch (e) {
     setAuthError("خطأ أثناء قراءة بيانات الحساب: " + e.message);
   }
-  attachListeners();
+  attachListeners(initialDoc);
 });
 </script>
 </body>
