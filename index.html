@@ -13,7 +13,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0f1624;--card:#1a2338;--ink:#eef1f7;--mut:#9aa5bb;--line:#2b3650}}
 *{box-sizing:border-box;font-family:'Cairo',sans-serif}
 body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55}
-.wrap{max-width:680px;margin:0 auto;padding:12px 12px 48px}
+.wrap{max-width:680px;margin:0 auto;padding:12px 12px 54px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
 h1,h2,h3,h4{margin:0 0 8px}
 h1{font-size:20px;font-weight:800}
@@ -26,6 +26,8 @@ h3{font-size:15px;font-weight:800}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .flt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.grid-2{display:grid;grid-template-columns:1fr;gap:8px}
+@media (min-width:540px){.grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button.acc{background:var(--acc);color:#14213d;border-color:var(--acc)}
@@ -34,10 +36,11 @@ button.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
 button.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
 button.warn{background:var(--warn);color:#fff;border-color:var(--warn)}
 input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;margin:4px 0 10px}
-textarea{min-height:70px;resize:vertical}
+textarea{min-height:66px;resize:vertical}
 input[type=file]{padding:6px}
 .pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--line)}
 .age-pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:800;background:rgba(245,158,11,.18);color:var(--warn);border:1px solid rgba(245,158,11,.35);margin-right:4px}
+.sup-pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:800;background:rgba(22,121,76,.15);color:var(--ok);border:1px solid rgba(22,121,76,.35)}
 .logo{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;flex-shrink:0}
 .avatar-sm{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;flex-shrink:0}
 .avatar-lg{width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--acc);background:#fff;flex-shrink:0}
@@ -53,6 +56,9 @@ input[type=file]{padding:6px}
 .modal-bg.open{display:flex}
 .modal-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;width:100%;max-width:540px;max-height:88vh;overflow:auto}
 .click-row{cursor:pointer}
+.perm-box{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.perm-lbl{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;border:1px solid var(--line);padding:6px 8px;border-radius:10px}
+.perm-lbl input{width:auto;margin:0}
 </style>
 </head>
 <body>
@@ -126,8 +132,9 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 let me = null, myDoc = null, usersMap = {}, ordersList = [], respMap = {}, txList = [];
+let defaultHourlyRate = 50;
 let tab = "orders", orderFilter = "upcoming", authErrMsg = "", busy = false;
-let unsubUsers = null, unsubOrders = null, unsubTx = null, unsubResp = {};
+let unsubUsers = null, unsubOrders = null, unsubTx = null, unsubConfig = null, unsubResp = {};
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
 const phoneToEmail = p => `${String(p || "").replace(/\D/g, "")}@elgondy.app`;
@@ -474,6 +481,7 @@ function renderAuthScreen(mode = "login", regType = "worker") {
           const cred = await createUserWithEmailAndPassword(auth, phoneToEmail(phone), pw);
           const uid = cred.user.uid;
           await setDoc(doc(db, "config", "owner"), { uid });
+          await setDoc(doc(db, "config", "finance"), { hourlyRate: 50 });
           await setDoc(doc(db, "users", uid), {
             name, nick: "", phone, area: "", nid: "", face: "",
             status: "ok", role: "owner",
@@ -488,25 +496,99 @@ function renderAuthScreen(mode = "login", regType = "worker") {
 }
 
 function isStaff(docObj = myDoc) { return docObj && docObj.status === "ok" && (docObj.role === "owner" || docObj.role === "admin"); }
-function can(perm) { if (!isStaff(myDoc)) return false; if (myDoc.role === "owner") return true; return Boolean(myDoc.perms && myDoc.perms[perm]); }
+function isOwner(docObj = myDoc) { return Boolean(docObj && docObj.status === "ok" && docObj.role === "owner"); }
+function can(perm) {
+  if (!isStaff(myDoc)) return false;
+  if (myDoc.role === "owner") return true;
+  return Boolean(myDoc.perms && myDoc.perms[perm]);
+}
+
+function calcHoursFromRange(fromStr, toStr) {
+  if (!fromStr || !toStr) return 0;
+  const s = new Date(fromStr).getTime();
+  const e = new Date(toStr).getTime();
+  if (isNaN(s) || isNaN(e) || e <= s) return 0;
+  return Math.round(((e - s) / 3600000) * 10) / 10;
+}
 
 function getOrderStage(o) {
-  if (o.stage) return o.stage;
   if (o.paid) return "done_paid";
-  if (o.done) return "done_unpaid";
+  if (o.stage === "done_paid") return "done_paid";
+  if (o.done || o.stage === "done_unpaid" || Number(o.hours || 0) > 0) return "done_unpaid";
+  if (o.date && o.time) {
+    const startTs = new Date(`${o.date}T${o.time}`).getTime();
+    if (!isNaN(startTs) && Date.now() >= startTs) return "active";
+  }
+  if (o.stage === "active") return "active";
   return "upcoming";
 }
 
+function getConfirmedWorkersList(o) {
+  const rObj = respMap[o.id] || {};
+  const need = Number(o.need || 0);
+  const yesList = Object.entries(rObj)
+    .filter(([, v]) => v && v.yes === true)
+    .map(([uid, v]) => ({ uid, ...v }))
+    .sort((a, b) => (a.t?.toMillis?.() || 0) - (b.t?.toMillis?.() || 0));
+
+  const baseIds = need > 0 ? yesList.slice(0, need).map(x => x.uid) : yesList.map(x => x.uid);
+  const overrides = Array.isArray(o.assignedWorkers) ? o.assignedWorkers : null;
+  if (overrides && overrides.length) return overrides;
+  return baseIds;
+}
+
 function getWorkerFinance(uid) {
-  let earned = 0, advances = 0, paid = 0;
+  let earned = 0, advances = 0, deductions = 0, paid = 0;
+  const attendedOrders = [];
+
+  ordersList.forEach(o => {
+    const st = getOrderStage(o);
+    const hrs = Number(o.hours || 0);
+    const rate = Number(o.hourlyRate || defaultHourlyRate || 50);
+    const workersInOrder = getConfirmedWorkersList(o);
+    if (hrs > 0 && workersInOrder.includes(uid)) {
+      const ordAmt = Math.round(hrs * rate);
+      earned += ordAmt;
+      attendedOrders.push({
+        id: o.id,
+        title: o.title || "أوردر",
+        date: o.date || "",
+        hours: hrs,
+        rate,
+        amount: ordAmt,
+        isPaid: st === "done_paid"
+      });
+    }
+  });
+
   txList.forEach(t => {
     if (t.workerId !== uid) return;
     const amt = Number(t.amount || 0);
-    if (t.type === "earning") earned += amt;
-    else if (t.type === "advance") advances += amt;
-    else if (t.type === "payout") paid += amt;
+    if (t.type === "earning") {
+      earned += amt;
+      if (t.orderTitle) {
+        attendedOrders.push({
+          id: t.orderId || t.id,
+          title: t.orderTitle,
+          date: "",
+          hours: 0,
+          rate: 0,
+          amount: amt,
+          isPaid: false
+        });
+      }
+    } else if (t.type === "advance") {
+      advances += amt;
+    } else if (t.type === "deduction") {
+      deductions += amt;
+    } else if (t.type === "payout") {
+      paid += amt;
+    }
   });
-  return { earned, advances, paid, remaining: earned - advances - paid };
+
+  const netBeforePayout = earned - advances - deductions;
+  const remaining = netBeforePayout - paid;
+  return { earned, advances, deductions, paid, netBeforePayout, remaining, attendedOrders };
 }
 
 window.openWorkerModal = async function(uid) {
@@ -528,8 +610,14 @@ window.openWorkerModal = async function(uid) {
   window._dlCard = cardSrc;
   window._dlName = safeName;
 
-  const isOwner = myDoc?.role === "owner";
   const isAdm = u.role === "admin";
+  const ordersHistoryHtml = fin.attendedOrders.length
+    ? fin.attendedOrders.map(item => `
+        <div class="pill" style="margin:2px">
+          ${esc(item.title)} ${item.hours ? `(${item.hours} س × ${item.rate} = ${item.amount} ج)` : `(${item.amount} ج)`}
+        </div>
+      `).join("")
+    : `<div class="mut">لم تُسجل ساعات أوردرات لهذا العامل بعد</div>`;
 
   document.getElementById("modalCard").innerHTML = `
     <div class="hdr">
@@ -545,12 +633,20 @@ window.openWorkerModal = async function(uid) {
       <button class="sm" onclick="window.closeElgendyModal()">إغلاق</button>
     </div>
 
-    ${isStaff(myDoc) ? `
+    ${(isStaff(myDoc) || uid === me?.uid) ? `
       <div class="stat-grid">
         <div class="stat-box"><div class="mut">المستحقات</div><div><strong>${fin.earned} ج</strong></div></div>
         <div class="stat-box"><div class="mut">السلف</div><div><strong>${fin.advances} ج</strong></div></div>
+        <div class="stat-box"><div class="mut">الخصم</div><div><strong>${fin.deductions} ج</strong></div></div>
         <div class="stat-box"><div class="mut">المقبوض</div><div><strong>${fin.paid} ج</strong></div></div>
-        <div class="stat-box"><div class="mut">الباقي</div><div><strong class="${fin.remaining >= 0 ? "ok" : "bad"}">${fin.remaining} ج</strong></div></div>
+      </div>
+      <div class="stat-box" style="margin-bottom:10px">
+        <div class="mut">الصافي المستحق / الباقي</div>
+        <div><strong class="${fin.remaining >= 0 ? "ok" : "bad"}">${fin.remaining} ج</strong></div>
+      </div>
+      <div class="card" style="margin-bottom:10px">
+        <strong>الأوردرات اللي اشتغلها</strong>
+        <div style="margin-top:6px">${ordersHistoryHtml}</div>
       </div>
     ` : ""}
 
@@ -575,7 +671,7 @@ window.openWorkerModal = async function(uid) {
         ${u.status !== "ok" ? `<button class="sm ok" id="mApprove">قبول / تفعيل</button>` : ""}
         ${u.status !== "banned" ? `<button class="sm bad" id="mBan">حظر العامل</button>` : `<button class="sm ok" id="mUnban">فك الحظر</button>`}
         ${u.status === "pending" ? `<button class="sm warn" id="mReject">رفض بسبب</button>` : ""}
-        ${isOwner && u.role !== "owner" ? `<button class="sm" id="mRole">${isAdm ? "سحب الأدمن" : "ترقية لأدمن"}</button>` : ""}
+        ${isOwner(myDoc) && u.role !== "owner" ? `<button class="sm" id="mRole">${isAdm ? "سحب الأدمن" : "ترقية لأدمن"}</button>` : ""}
       </div>
     ` : ""}
   `;
@@ -631,6 +727,42 @@ window.openRejectModal = function(uid) {
   document.getElementById("btnConfirmReject").onclick = async () => {
     const reason = document.getElementById("rejectReasonTxt").value.trim() || "يرجى تعديل البيانات أو الصور وإعادة إرسال الطلب.";
     await updateDoc(doc(db, "users", uid), { status: "rejected", rejectReason: reason });
+    closeModal();
+  };
+};
+
+window.openEditOrderWorkersModal = function(orderId) {
+  const ord = ordersList.find(x => x.id === orderId);
+  if (!ord) return;
+  const currentAssigned = new Set(getConfirmedWorkersList(ord));
+  const okWorkers = Object.entries(usersMap)
+    .map(([id, u]) => ({ id, ...u }))
+    .filter(u => u.status === "ok" && u.role !== "banned");
+
+  document.getElementById("modalCard").innerHTML = `
+    <h3>تعديل عمال الأوردر: ${esc(ord.title)}</h3>
+    <div class="mut">اختر العمال الفعليين للأوردر (مثلاً لو حد قال جاي ومجاش ونزلت بداله عامل تاني)</div>
+    <div style="margin-top:8px;max-height:52vh;overflow:auto">
+      ${okWorkers.map(w => `
+        <label class="perm-lbl" style="margin-bottom:6px">
+          <input type="checkbox" class="ord-w-chk" value="${esc(w.id)}" ${currentAssigned.has(w.id) ? "checked" : ""}>
+          <span>${esc(w.name)} ${ageBadge(w)}</span>
+        </label>
+      `).join("")}
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="sm pri" id="btnSaveOrdWorkers">حفظ عمال الأوردر</button>
+      <button class="sm" onclick="window.closeElgendyModal()">إلغاء</button>
+    </div>
+  `;
+  document.getElementById("modalBg").classList.add("open");
+  document.getElementById("btnSaveOrdWorkers").onclick = async () => {
+    const selected = Array.from(document.querySelectorAll(".ord-w-chk:checked")).map(el => el.value);
+    const nextSup = selected.includes(ord.supervisorId) ? ord.supervisorId : "";
+    await updateDoc(doc(db, "orders", orderId), {
+      assignedWorkers: selected,
+      supervisorId: nextSup
+    });
     closeModal();
   };
 };
@@ -716,10 +848,10 @@ function renderApp() {
 
   let navHtml = `<button class="${tab === "orders" ? "pri" : ""}" id="tOrders">الأوردرات</button>`;
   if (can("approve")) navHtml += `<button class="${tab === "reqs" ? "pri" : ""}" id="tReqs">الطلبات (${pendingList.length})</button>`;
-  if (isStaff(myDoc) || can("pay")) navHtml += `<button class="${tab === "pay" ? "pri" : ""}" id="tPay">القبض والسلف</button>`;
+  if (can("pay")) navHtml += `<button class="${tab === "pay" ? "pri" : ""}" id="tPay">القبض والسلف</button>`;
   if (isStaff(myDoc)) navHtml += `<button class="${tab === "workers" ? "pri" : ""}" id="tWorkers">العمال</button>`;
   if (isStaff(myDoc)) navHtml += `<button class="${tab === "banned" ? "pri" : ""}" id="tBanned">المحظورون (${bannedList.length})</button>`;
-  if (myDoc.role === "owner") navHtml += `<button class="${tab === "admins" ? "pri" : ""}" id="tAdmins">الأدمن</button>`;
+  if (isOwner(myDoc)) navHtml += `<button class="${tab === "admins" ? "pri" : ""}" id="tAdmins">الأدمن</button>`;
   navHtml += `<button class="${tab === "settings" ? "pri" : ""}" id="tSettings">الإعدادات</button>`;
 
   appEl.innerHTML = `
@@ -759,7 +891,7 @@ function renderApp() {
 
     const filterBarHtml = isStaff(myDoc) ? `
       <div class="flt-grid">
-        <button class="sm ${orderFilter === "upcoming" ? "acc" : ""}" data-flt="upcoming">مطلوبة (لسه ما بدأتش) (${counts.upcoming})</button>
+        <button class="sm ${orderFilter === "upcoming" ? "acc" : ""}" data-flt="upcoming">لسه ما بدأش (${counts.upcoming})</button>
         <button class="sm ${orderFilter === "active" ? "acc" : ""}" data-flt="active">شغالة دلوقتي (${counts.active})</button>
         <button class="sm ${orderFilter === "done_unpaid" ? "acc" : ""}" data-flt="done_unpaid">اتنفذت ولسه ما اتقبضتش (${counts.done_unpaid})</button>
         <button class="sm ${orderFilter === "done_paid" ? "acc" : ""}" data-flt="done_paid">اتنفذت واتقبضت (${counts.done_paid})</button>
@@ -774,15 +906,19 @@ function renderApp() {
       <div class="card">
         <h2>أوردر جديد</h2>
         <label>اسم الأوردر</label><input id="oTitle" placeholder="مثال: ماتش الأهلي - بوابات">
-        <label>التاريخ</label><input id="oDate" type="date">
-        <label>الوقت</label><input id="oTime" type="time">
-        <label>المكان</label><input id="oPlace" placeholder="المكان">
-        <label>العدد المطلوب</label><input id="oNeed" type="number" min="1" placeholder="مثال: 20">
+        <div class="grid-2">
+          <div><label>التاريخ</label><input id="oDate" type="date"></div>
+          <div><label>الوقت</label><input id="oTime" type="time"></div>
+        </div>
+        <div class="grid-2">
+          <div><label>المكان</label><input id="oPlace" placeholder="المكان"></div>
+          <div><label>العدد المطلوب</label><input id="oNeed" type="number" min="1" placeholder="مثال: 10"></div>
+        </div>
         <button class="pri" id="btnAddOrder" style="width:100%">نشر الأوردر</button>
       </div>` : "";
 
     const stageLabels = {
-      upcoming: "مطلوبة (لسه ما بدأتش)",
+      upcoming: "لسه ما بدأش",
       active: "شغالة دلوقتي",
       done_unpaid: "اتنفذت ولسه ما اتقبضتش",
       done_paid: "اتنفذت واتقبضت"
@@ -799,6 +935,12 @@ function renderApp() {
       const myResp = rObj[me.uid];
       const st = getOrderStage(o);
 
+      const assignedIds = getConfirmedWorkersList(o);
+      const supUser = o.supervisorId ? usersMap[o.supervisorId] : null;
+      const amSupervisor = Boolean(o.supervisorId && o.supervisorId === me.uid);
+      const canSetHours = can("pay") || amSupervisor;
+      const ordRate = Number(o.hourlyRate || defaultHourlyRate || 50);
+
       let statusBadge = `<span class="pill">${esc(stageLabels[st] || st)}</span>`;
       if (myResp) {
         if (myResp.yes === false) statusBadge = `<span class="pill">مش جاي</span>`;
@@ -806,13 +948,17 @@ function renderApp() {
         else statusBadge = `<span class="pill warn">احتياطي رقم ${myIdx - need + 1}</span>`;
       }
 
-      const confirmedBadges = yesList.map((item, idx) => {
-        const uObj = usersMap[item.uid] || {};
-        const tag = idx < need ? "مؤكد" : "احتياطي";
+      const workersChips = assignedIds.map(wid => {
+        const wObj = usersMap[wid] || {};
+        const isSup = o.supervisorId === wid;
         return `
-          <span class="pill click-row" style="margin-top:4px" onclick="window.openWorkerModal('${esc(item.uid)}')">
-            ${esc(uObj.name || item.name || item.uid)} ${ageBadge(uObj)} (${tag})
-          </span>
+          <div class="row" style="margin-top:6px">
+            <span class="pill click-row" onclick="window.openWorkerModal('${esc(wid)}')">
+              ${esc(wObj.name || wid)} ${ageBadge(wObj)}
+            </span>
+            ${isSup ? `<span class="sup-pill">مشرف الأوردر</span>` : ""}
+            ${(isStaff(myDoc) && !isSup) ? `<button class="sm btn-set-sup" data-oid="${esc(o.id)}" data-wid="${esc(wid)}">تعيين مشرف</button>` : ""}
+          </div>
         `;
       }).join("");
 
@@ -820,19 +966,51 @@ function renderApp() {
         <div class="card">
           <div class="row" style="justify-content:space-between"><h3>${esc(o.title)}</h3>${statusBadge}</div>
           <div class="mut">التاريخ: ${esc(o.date || "-")} | الوقت: ${esc(o.time || "-")} | المكان: ${esc(o.place || "-")}</div>
-          <div class="mut" style="margin-top:4px">المطلوب: ${need} | المؤكدون: ${Math.min(yesList.length, need)} | الاحتياطي: ${Math.max(0, yesList.length - need)}</div>
-          ${isStaff(myDoc) && confirmedBadges ? `<div class="row" style="margin-top:6px">${confirmedBadges}</div>` : ""}
+          <div class="mut" style="margin-top:4px">
+            المطلوب: ${need} | عمال الأوردر: ${assignedIds.length} | المشرف: <strong>${supUser ? esc(supUser.name) : "لسه متحددش"}</strong>
+          </div>
+          ${o.hours ? `<div class="ok" style="margin-top:4px">الساعات المسجلة: ${esc(o.hours)} ساعة • سعر الساعة: ${esc(ordRate)} ج</div>` : ""}
+
+          ${workersChips ? `<div style="margin-top:8px"><strong>العمال:</strong>${workersChips}</div>` : `<div class="mut" style="margin-top:6px">لسه محدش أكد</div>`}
+
           <div class="row" style="margin-top:10px">
             <button class="sm ok btn-yes" data-oid="${esc(o.id)}">جاي</button>
             <button class="sm btn-no" data-oid="${esc(o.id)}">مش جاي</button>
-            ${can("orders") ? `
-              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="upcoming">مطلوبة</button>
-              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="active">شغالة دلوقتي</button>
-              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="done_unpaid">اتنفذت/ما اتقبضتش</button>
-              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="done_paid">اتنفذت/اتقبضت</button>
-              <button class="sm bad btn-del-order" data-oid="${esc(o.id)}">حذف</button>
-            ` : ""}
+            ${can("orders") ? `<button class="sm" onclick="window.openEditOrderWorkersModal('${esc(o.id)}')">تعديل عمال الأوردر</button>` : ""}
+            ${can("orders") ? `<button class="sm bad btn-del-order" data-oid="${esc(o.id)}">حذف الأوردر</button>` : ""}
           </div>
+
+          ${canSetHours ? `
+            <div class="card" style="margin-top:10px;background:var(--bg)">
+              <strong>ساعات الشغل (من يوم وساعة لحد يوم وساعة)</strong>
+              <div class="grid-2" style="margin-top:6px">
+                <div>
+                  <label class="mut">من</label>
+                  <input type="datetime-local" id="hFrom_${esc(o.id)}" value="${esc(o.workFrom || "")}">
+                </div>
+                <div>
+                  <label class="mut">إلى</label>
+                  <input type="datetime-local" id="hTo_${esc(o.id)}" value="${esc(o.workTo || "")}">
+                </div>
+              </div>
+              <button class="sm acc btn-save-hours" data-oid="${esc(o.id)}">سجّل الساعات</button>
+
+              ${isOwner(myDoc) ? `
+                <hr style="border:none;border-top:1px solid var(--line);margin:10px 0">
+                <label class="mut">سعر الساعة لهذا الأوردر (لصاحب الجروب فقط)</label>
+                <div class="row">
+                  <input type="number" min="1" step="0.5" id="oRate_${esc(o.id)}" value="${esc(ordRate)}" style="width:140px;margin:0">
+                  <button class="sm pri btn-save-orate" data-oid="${esc(o.id)}">احفظ السعر</button>
+                </div>
+              ` : ""}
+
+              ${(can("pay") && st === "done_unpaid") ? `
+                <div style="margin-top:10px">
+                  <button class="sm ok btn-mark-paid" data-oid="${esc(o.id)}">تأكيد القبض ونقل لـ (اتنفذت واتقبضت)</button>
+                </div>
+              ` : ""}
+            </div>
+          ` : ""}
         </div>`;
     }).join("") : `<div class="card"><p class="mut">مفيش أوردرات في هذا القسم حالياً.</p></div>`;
 
@@ -852,7 +1030,13 @@ function renderApp() {
         if (!title || !need || need < 1) return alert("اكتب اسم الأوردر والعدد المطلوب");
         await addDoc(collection(db, "orders"), {
           title, date, time, place, need,
-          stage: orderFilter || "upcoming",
+          hourlyRate: defaultHourlyRate,
+          hours: 0,
+          done: false,
+          paid: false,
+          stage: "upcoming",
+          supervisorId: "",
+          assignedWorkers: [],
           createdAt: serverTimestamp()
         });
         document.getElementById("oTitle").value = "";
@@ -860,16 +1044,55 @@ function renderApp() {
         document.getElementById("oNeed").value = "";
       };
     }
-    body.querySelectorAll(".btn-yes").forEach(btn => { btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), { o: btn.dataset.oid, yes: true, t: serverTimestamp(), name: myDoc.nick || myDoc.name || "" }); });
-    body.querySelectorAll(".btn-no").forEach(btn => { btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), { o: btn.dataset.oid, yes: false, t: serverTimestamp(), name: myDoc.nick || myDoc.name || "" }); });
-    body.querySelectorAll(".btn-stage").forEach(btn => {
-      btn.onclick = () => updateDoc(doc(db, "orders", btn.dataset.oid), {
-        stage: btn.dataset.st,
-        done: btn.dataset.st === "done_unpaid" || btn.dataset.st === "done_paid",
-        paid: btn.dataset.st === "done_paid"
+
+    body.querySelectorAll(".btn-yes").forEach(btn => {
+      btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), {
+        o: btn.dataset.oid, yes: true, t: serverTimestamp(), name: myDoc.nick || myDoc.name || ""
       });
     });
-    body.querySelectorAll(".btn-del-order").forEach(btn => { btn.onclick = async () => { if (confirm("متأكد من حذف الأوردر؟")) await deleteDoc(doc(db, "orders", btn.dataset.oid)); }; });
+    body.querySelectorAll(".btn-no").forEach(btn => {
+      btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), {
+        o: btn.dataset.oid, yes: false, t: serverTimestamp(), name: myDoc.nick || myDoc.name || ""
+      });
+    });
+    body.querySelectorAll(".btn-set-sup").forEach(btn => {
+      btn.onclick = () => updateDoc(doc(db, "orders", btn.dataset.oid), { supervisorId: btn.dataset.wid });
+    });
+    body.querySelectorAll(".btn-save-hours").forEach(btn => {
+      btn.onclick = async () => {
+        const oid = btn.dataset.oid;
+        const workFrom = document.getElementById("hFrom_" + oid).value;
+        const workTo = document.getElementById("hTo_" + oid).value;
+        const hrs = calcHoursFromRange(workFrom, workTo);
+        if (!hrs || hrs <= 0) return alert("اختر وقت البداية والنهاية بشكل صحيح (النهاية بعد البداية)");
+        await updateDoc(doc(db, "orders", oid), {
+          workFrom,
+          workTo,
+          hours: hrs,
+          done: true,
+          stage: "done_unpaid"
+        });
+      };
+    });
+    body.querySelectorAll(".btn-save-orate").forEach(btn => {
+      btn.onclick = async () => {
+        if (!isOwner(myDoc)) return;
+        const oid = btn.dataset.oid;
+        const rate = Number(document.getElementById("oRate_" + oid).value);
+        if (!rate || rate <= 0) return alert("اكتب سعر ساعة صحيح");
+        await updateDoc(doc(db, "orders", oid), { hourlyRate: rate });
+      };
+    });
+    body.querySelectorAll(".btn-mark-paid").forEach(btn => {
+      btn.onclick = () => updateDoc(doc(db, "orders", btn.dataset.oid), {
+        paid: true,
+        done: true,
+        stage: "done_paid"
+      });
+    });
+    body.querySelectorAll(".btn-del-order").forEach(btn => {
+      btn.onclick = async () => { if (confirm("متأكد من حذف الأوردر؟")) await deleteDoc(doc(db, "orders", btn.dataset.oid)); };
+    });
 
   } else if (tab === "reqs" && can("approve")) {
     body.innerHTML = `
@@ -909,51 +1132,75 @@ function renderApp() {
     body.querySelectorAll(".btn-app").forEach(btn => { btn.onclick = () => updateDoc(doc(db, "users", btn.dataset.uid), { status: "ok", rejectReason: "" }); });
     body.querySelectorAll(".btn-rej").forEach(btn => { btn.onclick = () => window.openRejectModal(btn.dataset.uid); });
 
-  } else if (tab === "pay" && (isStaff(myDoc) || can("pay"))) {
-    const workersOnly = allArr.filter(u => u.role === "worker" && u.status === "ok");
+  } else if (tab === "pay" && can("pay")) {
+    const workersOnly = allArr.filter(u => u.role === "worker" && u.status !== "banned");
+    let totalEarnedAll = 0, totalAdvancesAll = 0, totalDeductionsAll = 0, totalRemainingAll = 0;
+    workersOnly.forEach(u => {
+      const f = getWorkerFinance(u.id);
+      totalEarnedAll += f.earned;
+      totalAdvancesAll += f.advances;
+      totalDeductionsAll += f.deductions;
+      if (f.remaining > 0) totalRemainingAll += f.remaining;
+    });
+
     body.innerHTML = `
       <div class="card">
-        <h2>القبض والسلف</h2>
+        <h2>القبض والسلف والخصم</h2>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="mut">المطلوب تجهيزه (إجمالي الباقي)</div><div><strong class="ok">${totalRemainingAll} ج</strong></div></div>
+          <div class="stat-box"><div class="mut">إجمالي المستحقات</div><div><strong>${totalEarnedAll} ج</strong></div></div>
+          <div class="stat-box"><div class="mut">إجمالي السلف</div><div><strong>${totalAdvancesAll} ج</strong></div></div>
+          <div class="stat-box"><div class="mut">إجمالي الخصومات</div><div><strong>${totalDeductionsAll} ج</strong></div></div>
+        </div>
+
+        ${isOwner(myDoc) ? `
+          <div class="card" style="background:var(--bg)">
+            <label>سعر الساعة الافتراضي للجروب (تعديل لصاحب الجروب فقط)</label>
+            <div class="row">
+              <input id="globalRateInput" type="number" min="1" step="0.5" value="${esc(defaultHourlyRate)}" style="width:150px;margin:0">
+              <button class="sm acc" id="btnSaveGlobalRate">احفظ سعر الساعة</button>
+            </div>
+            <div id="rateMsg" style="margin-top:4px"></div>
+          </div>
+        ` : `<div class="mut" style="margin-bottom:8px">سعر الساعة الافتراضي: <strong>${esc(defaultHourlyRate)} ج</strong></div>`}
+
         <label>اختر العامل</label>
         <select id="payWorker">
           ${workersOnly.map(u => `<option value="${esc(u.id)}">${esc(u.name)} (${esc(u.phone || "")})</option>`).join("")}
         </select>
-        <label>نوع الحركة</label>
-        <select id="payType">
-          <option value="earning">مستحق / يومية (+)</option>
-          <option value="advance">سلفة (-)</option>
-          <option value="payout">صرف / قبض (-)</option>
-        </select>
-        <label>المبلغ (جنيه)</label>
-        <input id="payAmount" type="number" min="1" step="0.5" placeholder="مثال: 350">
-        <label>ملاحظة</label>
-        <input id="payNote" placeholder="مثال: يومية أوردر أو سلفة">
+
+        <div class="grid-2">
+          <div>
+            <label>نوع الحركة</label>
+            <select id="payType">
+              <option value="advance">سلفة (-)</option>
+              <option value="deduction">خصم (-)</option>
+              <option value="earning">مستحق إضافي (+)</option>
+              <option value="payout">قبض / صرف نقدي (-)</option>
+            </select>
+          </div>
+          <div>
+            <label>المبلغ (جنيه)</label>
+            <input id="payAmount" type="number" min="1" step="0.5" placeholder="مثال: 50">
+          </div>
+        </div>
+
+        <label>ملاحظة / سبب السلفة أو الخصم</label>
+        <input id="payNote" placeholder="مثال: سلفة 50 أو خصم تأخير">
         <button class="pri" id="btnAddTx" style="width:100%">تسجيل الحركة</button>
         <div id="payMsg" style="margin-top:6px"></div>
       </div>
 
       <div class="card">
-        <h2>حسابات العمال</h2>
-        ${workersOnly.length ? workersOnly.map(u => {
-          const fin = getWorkerFinance(u.id);
-          return `
-            <div class="card click-row" style="margin-top:8px" onclick="window.openWorkerModal('${esc(u.id)}')">
-              <div class="row">
-                <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
-                <div>
-                  <strong>${esc(u.name)}</strong> ${ageBadge(u)}
-                  <div class="mut">مستحقات: ${fin.earned} ج | سلف: ${fin.advances} ج | مقبوض: ${fin.paid} ج | <strong class="${fin.remaining >= 0 ? "ok" : "bad"}">الباقي: ${fin.remaining} ج</strong></div>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join("") : `<p class="mut">لا يوجد عمال مقبولون</p>`}
+        <h2>حسابات العمال (${workersOnly.length})</h2>
+        <input id="paySearch" placeholder="دور بالاسم أو اللقب أو التليفون أو رقم البطاقة...">
+        <div id="payWorkersList"></div>
       </div>
 
       <div class="card">
-        <h2>سجل الحركات الأخيرة</h2>
-        ${txList.length ? txList.slice(0, 20).map(t => {
-          const lbl = t.type === "earning" ? "مستحق (+)" : (t.type === "advance" ? "سلفة (-)" : "قبض (-)");
+        <h2>سجل السلف والخصومات والقبض</h2>
+        ${txList.length ? txList.slice(0, 25).map(t => {
+          const lbl = t.type === "advance" ? "سلفة (-)" : (t.type === "deduction" ? "خصم (-)" : (t.type === "earning" ? "مستحق (+)" : "قبض (-)"));
           return `
             <div class="card" style="margin-top:8px">
               <strong>${esc(t.workerName || "")}</strong> • <span class="pill">${esc(lbl)}</span> • <strong>${esc(t.amount)} ج</strong>
@@ -963,6 +1210,17 @@ function renderApp() {
         }).join("") : `<p class="mut">لا توجد حركات مسجلة</p>`}
       </div>
     `;
+
+    if (document.getElementById("btnSaveGlobalRate")) {
+      document.getElementById("btnSaveGlobalRate").onclick = async () => {
+        const rMsg = document.getElementById("rateMsg");
+        const val = Number(document.getElementById("globalRateInput").value);
+        if (!val || val <= 0) { rMsg.className = "bad"; rMsg.textContent = "اكتب رقم صحيح"; return; }
+        await setDoc(doc(db, "config", "finance"), { hourlyRate: val }, { merge: true });
+        defaultHourlyRate = val;
+        rMsg.className = "ok"; rMsg.textContent = "تم حفظ سعر الساعة";
+      };
+    }
 
     document.getElementById("btnAddTx").onclick = async () => {
       const msg = document.getElementById("payMsg");
@@ -989,6 +1247,54 @@ function renderApp() {
       msg.className = "ok";
       msg.textContent = "تم تسجيل الحركة بنجاح";
     };
+
+    const drawPayWorkers = () => {
+      const q = (document.getElementById("paySearch")?.value || "").trim().toLowerCase();
+      const filtered = workersOnly.filter(u => !q || String(u.name || "").toLowerCase().includes(q) || String(u.nick || "").toLowerCase().includes(q) || String(u.phone || "").includes(q) || String(u.nid || "").includes(q));
+      document.getElementById("payWorkersList").innerHTML = filtered.map(u => {
+        const f = getWorkerFinance(u.id);
+        const ordersTxt = f.attendedOrders.length
+          ? f.attendedOrders.map(o => `${o.title} (${o.amount} ج)`).join(" ، ")
+          : "لا توجد أوردرات مسجلة";
+        return `
+          <div class="card" style="margin-top:8px">
+            <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
+              <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+              <div style="flex:1">
+                <strong>${esc(u.name)}</strong> ${ageBadge(u)}
+                <div class="mut">أوردرات: ${esc(ordersTxt)}</div>
+                <div class="mut">مستحقات: ${f.earned} ج | سلف: ${f.advances} ج | خصم: ${f.deductions} ج | مقبوض: ${f.paid} ج</div>
+                <div>الباقي ليه: <strong class="${f.remaining >= 0 ? "ok" : "bad"}">${f.remaining} ج</strong></div>
+              </div>
+            </div>
+            ${f.remaining > 0 ? `
+              <div class="row" style="margin-top:8px">
+                <button class="sm ok btn-pay-worker" data-wid="${esc(u.id)}" data-amt="${f.remaining}">تأكيد قبض (${f.remaining} ج)</button>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }).join("") || `<p class="mut">لا يوجد عمال</p>`;
+
+      body.querySelectorAll(".btn-pay-worker").forEach(btn => {
+        btn.onclick = async () => {
+          const wid = btn.dataset.wid;
+          const amt = Number(btn.dataset.amt || 0);
+          if (!wid || amt <= 0) return;
+          const wObj = usersMap[wid] || {};
+          await addDoc(collection(db, "transactions"), {
+            workerId: wid,
+            workerName: wObj.name || "",
+            type: "payout",
+            amount: amt,
+            note: "صرف صافي المستحق",
+            createdAt: serverTimestamp()
+          });
+        };
+      });
+    };
+    drawPayWorkers();
+    document.getElementById("paySearch").oninput = drawPayWorkers;
 
   } else if (tab === "workers" && isStaff(myDoc)) {
     const activeWorkers = allArr.filter(u => u.status !== "banned");
@@ -1035,38 +1341,71 @@ function renderApp() {
       btn.onclick = () => updateDoc(doc(db, "users", btn.dataset.uid), { status: "ok" });
     });
 
-  } else if (tab === "admins" && myDoc.role === "owner") {
+  } else if (tab === "admins" && isOwner(myDoc)) {
     const candidates = allArr.filter(u => u.status === "ok" && u.role !== "owner");
     body.innerHTML = `
       <div class="card">
-        <h2>إدارة صلاحيات الأدمن</h2>
+        <h2>إدارة الأدمن الاحتياطي وصلاحياته</h2>
+        <div class="mut">تحكم في صلاحيات كل أدمن: يقبل عمال، ينزل أوردرات، يشوف البطايق، والساعات والقبض</div>
         ${candidates.length ? candidates.map(u => {
           const isAdm = u.role === "admin";
+          const p = u.perms || {};
           return `
-            <div class="card" style="margin-top:8px">
+            <div class="card" style="margin-top:10px">
               <div class="row" style="justify-content:space-between">
                 <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
                   <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
                   <div>
                     <b>${esc(u.name)}</b> ${ageBadge(u)}
-                    <div class="mut">الدور الحالي: ${isAdm ? "أدمن" : "عامل"}</div>
+                    <div class="mut">الحالة: ${isAdm ? "أدمن احتياطي" : "عامل"}</div>
                   </div>
                 </div>
                 <button class="sm ${isAdm ? "bad" : "acc"} btn-toggle-adm" data-uid="${esc(u.id)}" data-adm="${isAdm}">
-                  ${isAdm ? "سحب صلاحية الأدمن" : "ترقية لأدمن"}
+                  ${isAdm ? "شيل الأدمن" : "ترقية لأدمن"}
                 </button>
               </div>
+
+              <div class="perm-box">
+                <label class="perm-lbl"><input type="checkbox" class="p-chk" data-uid="${esc(u.id)}" data-k="approve" ${p.approve ? "checked" : ""}> يقبل العمال</label>
+                <label class="perm-lbl"><input type="checkbox" class="p-chk" data-uid="${esc(u.id)}" data-k="orders" ${p.orders ? "checked" : ""}> ينزل أوردرات</label>
+                <label class="perm-lbl"><input type="checkbox" class="p-chk" data-uid="${esc(u.id)}" data-k="cards" ${p.cards ? "checked" : ""}> يشوف البطايق</label>
+                <label class="perm-lbl"><input type="checkbox" class="p-chk" data-uid="${esc(u.id)}" data-k="pay" ${p.pay ? "checked" : ""}> الساعات والقبض</label>
+              </div>
+              <button class="sm pri btn-save-perms" data-uid="${esc(u.id)}">حفظ الصلاحيات</button>
             </div>
           `;
         }).join("") : `<p class="mut">لا يوجد مستخدمون مؤهلون لإدارة الصلاحيات</p>`}
       </div>
     `;
+
     body.querySelectorAll(".btn-toggle-adm").forEach(btn => {
       btn.onclick = () => {
         const currentlyAdm = btn.dataset.adm === "true";
-        updateDoc(doc(db, "users", btn.dataset.uid), {
+        const uid = btn.dataset.uid;
+        const existing = usersMap[uid]?.perms || {};
+        updateDoc(doc(db, "users", uid), {
           role: currentlyAdm ? "worker" : "admin",
-          perms: currentlyAdm ? {} : { approve: true, orders: true, cards: true, pay: true }
+          perms: currentlyAdm ? {} : {
+            approve: Boolean(existing.approve),
+            orders: Boolean(existing.orders),
+            cards: Boolean(existing.cards),
+            pay: Boolean(existing.pay)
+          }
+        });
+      };
+    });
+
+    body.querySelectorAll(".btn-save-perms").forEach(btn => {
+      btn.onclick = async () => {
+        const uid = btn.dataset.uid;
+        const nextPerms = {};
+        body.querySelectorAll(`.p-chk[data-uid="${uid}"]`).forEach(chk => {
+          nextPerms[chk.dataset.k] = chk.checked;
+        });
+        const hasAny = Object.values(nextPerms).some(Boolean);
+        await updateDoc(doc(db, "users", uid), {
+          role: hasAny ? "admin" : "worker",
+          perms: nextPerms
         });
       };
     });
@@ -1081,8 +1420,16 @@ function attachListeners(userDocData) {
   if (unsubUsers) { unsubUsers(); unsubUsers = null; }
   if (unsubOrders) { unsubOrders(); unsubOrders = null; }
   if (unsubTx) { unsubTx(); unsubTx = null; }
+  if (unsubConfig) { unsubConfig(); unsubConfig = null; }
   Object.values(unsubResp).forEach(fn => fn && fn());
   unsubResp = {};
+
+  unsubConfig = onSnapshot(doc(db, "config", "finance"), snap => {
+    if (snap.exists() && Number(snap.data()?.hourlyRate) > 0) {
+      defaultHourlyRate = Number(snap.data().hourlyRate);
+      if (myDoc && myDoc.status === "ok" && (tab === "pay" || tab === "orders")) renderApp();
+    }
+  }, () => {});
 
   if (isStaff(userDocData)) {
     unsubUsers = onSnapshot(collection(db, "users"), snap => {
@@ -1129,6 +1476,7 @@ onAuthStateChanged(auth, async user => {
     if (unsubUsers) { unsubUsers(); unsubUsers = null; }
     if (unsubOrders) { unsubOrders(); unsubOrders = null; }
     if (unsubTx) { unsubTx(); unsubTx = null; }
+    if (unsubConfig) { unsubConfig(); unsubConfig = null; }
     Object.values(unsubResp).forEach(fn => fn && fn());
     unsubResp = {};
     renderAuthScreen("login", "worker");
