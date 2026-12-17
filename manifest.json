@@ -11,14 +11,14 @@
   "dir": "rtl",
   "icons": [
     {
-      "src": "./1797464250866.jpg",
+      "src": "./568870.png",
       "sizes": "192x192",
-      "type": "image/jpeg"
+      "type": "image/png"
     },
     {
-      "src": "./1797464250866.jpg",
+      "src": "./568870.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png"
     }
   ]
 }
