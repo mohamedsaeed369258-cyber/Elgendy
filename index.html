@@ -6,6 +6,7 @@
 <meta name="google" content="notranslate">
 <title>الجندي جروب</title>
 <meta name="theme-color" content="#14213d">
+<link rel="manifest" href="./manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -28,12 +29,12 @@ h3{font-size:15px;font-weight:800}
 .flt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:12px}
 .grid-2{display:grid;grid-template-columns:1fr;gap:8px}
 @media (min-width:540px){.grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
-button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
+button,.btn-link{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button.acc{background:var(--acc);color:#14213d;border-color:var(--acc)}
-button.sm{padding:5px 10px;font-size:12px}
+button.sm,.btn-link.sm{padding:5px 10px;font-size:12px}
 button.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
-button.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+button.ok,.btn-link.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
 button.warn{background:var(--warn);color:#fff;border-color:var(--warn)}
 input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;margin:4px 0 10px}
 textarea{min-height:66px;resize:vertical}
@@ -41,7 +42,6 @@ input[type=file]{padding:6px}
 .pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--line)}
 .age-pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:800;background:rgba(245,158,11,.18);color:var(--warn);border:1px solid rgba(245,158,11,.35);margin-right:4px}
 .sup-pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:800;background:rgba(22,121,76,.15);color:var(--ok);border:1px solid rgba(22,121,76,.35)}
-.logo{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;flex-shrink:0}
 .avatar-sm{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;flex-shrink:0}
 .avatar-lg{width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--acc);background:#fff;flex-shrink:0}
 .hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
@@ -126,12 +126,13 @@ const firebaseConfig = {
   appId: "1:851125018847:web:96e6f958f04b70db57496a"
 };
 
-const LOGO = "./1797464250866.jpg";
+const APP_LOGO = "./1797464250866.jpg";
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-let me = null, myDoc = null, usersMap = {}, ordersList = [], respMap = {}, txList = [];
+let me = null, myDoc = null, usersMap = {}, cardsCache = {}, ordersList = [], respMap = {}, txList = [];
 let defaultHourlyRate = 50;
 let tab = "orders", orderFilter = "upcoming", authErrMsg = "", busy = false;
 let unsubUsers = null, unsubOrders = null, unsubTx = null, unsubConfig = null, unsubResp = {};
@@ -190,12 +191,33 @@ function ageBadge(u) {
   return age !== null ? `<span class="age-pill">${age} سنة</span>` : "";
 }
 
-function getAvatar(uid, u) {
-  return u?.face || u?.avatar || LOGO;
+function getWorkerPhoto(uid, u) {
+  const raw = cardsCache[uid]?.face || u?.face || u?.avatar || "";
+  return String(raw || "").trim() || APP_LOGO;
+}
+
+async function ensureCardsLoaded(uids) {
+  if (!can("cards")) return;
+  const missing = [...new Set(uids)].filter(id => id && !(id in cardsCache));
+  if (!missing.length) return;
+  await Promise.all(missing.map(async id => {
+    try {
+      const snap = await getDoc(doc(db, "cards", id));
+      cardsCache[id] = snap.exists() ? snap.data() : { card: "", face: "" };
+      if (cardsCache[id].face && usersMap[id] && !usersMap[id].face) {
+        usersMap[id].face = cardsCache[id].face;
+      }
+    } catch (_) {
+      cardsCache[id] = { card: "", face: "" };
+    }
+  }));
+  if (myDoc && myDoc.status === "ok" && ["workers", "reqs", "banned", "admins", "pay"].includes(tab)) {
+    renderApp();
+  }
 }
 
 function downloadImage(dataUrl, filename) {
-  if (!dataUrl) return alert("الصورة غير متوفرة للتنزيل");
+  if (!dataUrl || dataUrl === APP_LOGO) return alert("الصورة غير متوفرة للتنزيل");
   const a = document.createElement("a");
   a.href = dataUrl;
   a.download = filename;
@@ -232,9 +254,9 @@ function renderSetupScreen(statusNote = "") {
       <div class="card">
         <div class="row" style="justify-content:space-between">
           <div class="row">
-            <img class="logo" src="${esc(getAvatar(me?.uid, myDoc))}" alt="لوجو">
+            <img class="avatar-lg" src="${esc(getWorkerPhoto(me?.uid, myDoc))}" alt="صورة المستخدم">
             <div>
-              <h2>${esc(myDoc?.name || "الجندي جروب")} ${ageBadge(myDoc)}</h2>
+              <h2>${esc(myDoc?.name || "حساب الجندي جروب")} ${ageBadge(myDoc)}</h2>
               <div class="mut ltr">${esc(me?.email || "")}</div>
             </div>
           </div>
@@ -332,7 +354,7 @@ function renderAuthScreen(mode = "login", regType = "worker") {
     <div class="wrap">
       <div class="card">
         <div class="row" style="margin-bottom:10px">
-          <img class="logo" src="${LOGO}" alt="لوجو">
+          <img class="logo" src="${APP_LOGO}" alt="لوجو الجندي جروب">
           <div>
             <h1>الجندي جروب</h1>
             <div class="mut">منظومة تنظيم الأوردرات والعمال</div>
@@ -598,13 +620,16 @@ window.openWorkerModal = async function(uid) {
   if (can("cards") || uid === me?.uid) {
     try {
       const snap = await getDoc(doc(db, "cards", uid));
-      if (snap.exists()) cardObj = { ...cardObj, ...snap.data() };
+      if (snap.exists()) {
+        cardObj = { ...cardObj, ...snap.data() };
+        cardsCache[uid] = cardObj;
+      }
     } catch (_) {}
   }
   const fin = getWorkerFinance(uid);
   const safeName = (u.name || "worker").replace(/[^\w\u0600-\u06FF-]+/g, "_");
-  const faceSrc = cardObj.face || u.face || LOGO;
-  const cardSrc = cardObj.card || "";
+  const faceSrc = String(cardObj.face || "").trim() || getWorkerPhoto(uid, u);
+  const cardSrc = String(cardObj.card || "").trim();
 
   window._dlFace = faceSrc;
   window._dlCard = cardSrc;
@@ -626,7 +651,7 @@ window.openWorkerModal = async function(uid) {
         <div>
           <h3>${esc(u.name)} ${ageBadge(u)}</h3>
           <div class="mut">الحالة: <span class="pill">${esc(u.status || "-")}</span> • الدور: ${esc(u.role || "worker")}</div>
-          <div class="mut">تليفون: <span class="ltr">${esc(u.phone || "-")}</span> | من: ${esc(u.area || "-")}</div>
+          <div class="mut">تليفون: ${u.phone ? `<a class="ltr" href="tel:${esc(u.phone)}">${esc(u.phone)}</a>` : "-"} | من: ${esc(u.area || "-")}</div>
           <div class="mut">بطاقة: <span class="ltr">${esc(u.nid || "-")}</span></div>
         </div>
       </div>
@@ -653,7 +678,7 @@ window.openWorkerModal = async function(uid) {
     <div class="card" style="margin-bottom:10px">
       <div class="row" style="justify-content:space-between">
         <strong>الصورة الشخصية</strong>
-        <button class="sm pri" onclick="window.dlElgendyImg(window._dlFace, window._dlName + '_face.jpg')">تنزيل الصورة الشخصية</button>
+        ${faceSrc !== APP_LOGO ? `<button class="sm pri" onclick="window.dlElgendyImg(window._dlFace, window._dlName + '_face.jpg')">تنزيل الصورة الشخصية</button>` : `<span class="mut">لوجو التطبيق</span>`}
       </div>
       <img class="doc-img" src="${esc(faceSrc)}" alt="الصورة الشخصية">
     </div>
@@ -746,6 +771,7 @@ window.openEditOrderWorkersModal = function(orderId) {
       ${okWorkers.map(w => `
         <label class="perm-lbl" style="margin-bottom:6px">
           <input type="checkbox" class="ord-w-chk" value="${esc(w.id)}" ${currentAssigned.has(w.id) ? "checked" : ""}>
+          <img class="avatar-sm" src="${esc(getWorkerPhoto(w.id, w))}" alt="" style="width:30px;height:30px">
           <span>${esc(w.name)} ${ageBadge(w)}</span>
         </label>
       `).join("")}
@@ -858,7 +884,7 @@ function renderApp() {
     <div class="card">
       <div class="hdr">
         <div class="row click-row" onclick="window.openWorkerModal('${esc(me.uid)}')">
-          <img class="logo" src="${esc(getAvatar(me.uid, myDoc))}" alt="لوجو">
+          <img class="avatar-sm" src="${esc(getWorkerPhoto(me.uid, myDoc))}" alt="صورة الحساب">
           <div>
             <h2>${esc(myDoc.name)} ${ageBadge(myDoc)}</h2>
             <div class="mut">${esc(roleLabel)} • <span class="ltr">${esc(myDoc.phone || "")}</span></div>
@@ -937,6 +963,7 @@ function renderApp() {
 
       const assignedIds = getConfirmedWorkersList(o);
       const supUser = o.supervisorId ? usersMap[o.supervisorId] : null;
+      const supPhone = supUser?.phone || "";
       const amSupervisor = Boolean(o.supervisorId && o.supervisorId === me.uid);
       const canSetHours = can("pay") || amSupervisor;
       const ordRate = Number(o.hourlyRate || defaultHourlyRate || 50);
@@ -948,13 +975,29 @@ function renderApp() {
         else statusBadge = `<span class="pill warn">احتياطي رقم ${myIdx - need + 1}</span>`;
       }
 
+      const supBoxHtml = supUser ? `
+        <div class="card" style="margin-top:8px;padding:10px;background:var(--bg)">
+          <div class="row" style="justify-content:space-between">
+            <div class="row">
+              <img class="avatar-sm" src="${esc(getWorkerPhoto(o.supervisorId, supUser))}" alt="صورة المشرف">
+              <div>
+                <div><strong>مشرف الأوردر: ${esc(supUser.name)}</strong></div>
+                <div class="mut">رقم المشرف: ${supPhone ? `<strong class="ltr">${esc(supPhone)}</strong>` : "غير مسجل"}</div>
+              </div>
+            </div>
+            ${supPhone ? `<a class="btn-link sm ok ltr" href="tel:${esc(supPhone)}">اتصال ${esc(supPhone)}</a>` : ""}
+          </div>
+        </div>
+      ` : `<div class="mut" style="margin-top:4px">المشرف: لسه متحددش</div>`;
+
       const workersChips = assignedIds.map(wid => {
         const wObj = usersMap[wid] || {};
         const isSup = o.supervisorId === wid;
         return `
           <div class="row" style="margin-top:6px">
-            <span class="pill click-row" onclick="window.openWorkerModal('${esc(wid)}')">
-              ${esc(wObj.name || wid)} ${ageBadge(wObj)}
+            <span class="pill click-row" onclick="window.openWorkerModal('${esc(wid)}')" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px">
+              <img class="avatar-sm" src="${esc(getWorkerPhoto(wid, wObj))}" alt="" style="width:26px;height:26px;border-width:1px">
+              <span>${esc(wObj.name || wid)} ${ageBadge(wObj)}</span>
             </span>
             ${isSup ? `<span class="sup-pill">مشرف الأوردر</span>` : ""}
             ${(isStaff(myDoc) && !isSup) ? `<button class="sm btn-set-sup" data-oid="${esc(o.id)}" data-wid="${esc(wid)}">تعيين مشرف</button>` : ""}
@@ -966,10 +1009,9 @@ function renderApp() {
         <div class="card">
           <div class="row" style="justify-content:space-between"><h3>${esc(o.title)}</h3>${statusBadge}</div>
           <div class="mut">التاريخ: ${esc(o.date || "-")} | الوقت: ${esc(o.time || "-")} | المكان: ${esc(o.place || "-")}</div>
-          <div class="mut" style="margin-top:4px">
-            المطلوب: ${need} | عمال الأوردر: ${assignedIds.length} | المشرف: <strong>${supUser ? esc(supUser.name) : "لسه متحددش"}</strong>
-          </div>
-          ${o.hours ? `<div class="ok" style="margin-top:4px">الساعات المسجلة: ${esc(o.hours)} ساعة • سعر الساعة: ${esc(ordRate)} ج</div>` : ""}
+          <div class="mut" style="margin-top:4px">المطلوب: ${need} | عمال الأوردر: ${assignedIds.length}</div>
+          ${supBoxHtml}
+          ${o.hours ? `<div class="ok" style="margin-top:6px">الساعات المسجلة: ${esc(o.hours)} ساعة • سعر الساعة: ${esc(ordRate)} ج</div>` : ""}
 
           ${workersChips ? `<div style="margin-top:8px"><strong>العمال:</strong>${workersChips}</div>` : `<div class="mut" style="margin-top:6px">لسه محدش أكد</div>`}
 
@@ -1095,6 +1137,7 @@ function renderApp() {
     });
 
   } else if (tab === "reqs" && can("approve")) {
+    ensureCardsLoaded(pendingList.map(u => u.id));
     body.innerHTML = `
       <div class="card">
         <h2>طلبات الانضمام (${pendingList.length})</h2>
@@ -1102,7 +1145,7 @@ function renderApp() {
           ${pendingList.length ? pendingList.map(u => `
             <div class="card" style="margin-top:10px">
               <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
-                <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+                <img class="avatar-sm" src="${esc(getWorkerPhoto(u.id, u))}" alt="">
                 <div>
                   <h3>${esc(u.name)} ${ageBadge(u)} ${u.nick ? `(${esc(u.nick)})` : ""}</h3>
                   <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")} | بطاقة: ${esc(u.nid || "-")}</div>
@@ -1126,6 +1169,7 @@ function renderApp() {
         const snap = await getDoc(doc(db, "cards", uid));
         if (!snap.exists()) { box.innerHTML = `<span class="mut">لا توجد صور محفوظة</span>`; return; }
         const d = snap.data();
+        cardsCache[uid] = d;
         box.innerHTML = `<div class="row">${d.card ? `<img src="${d.card}" class="img-prev" alt="البطاقة">` : ""}${d.face ? `<img src="${d.face}" class="img-prev" alt="الشخصية">` : ""}</div>`;
       };
     });
@@ -1134,6 +1178,7 @@ function renderApp() {
 
   } else if (tab === "pay" && can("pay")) {
     const workersOnly = allArr.filter(u => u.role === "worker" && u.status !== "banned");
+    ensureCardsLoaded(workersOnly.map(u => u.id));
     let totalEarnedAll = 0, totalAdvancesAll = 0, totalDeductionsAll = 0, totalRemainingAll = 0;
     workersOnly.forEach(u => {
       const f = getWorkerFinance(u.id);
@@ -1259,7 +1304,7 @@ function renderApp() {
         return `
           <div class="card" style="margin-top:8px">
             <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
-              <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+              <img class="avatar-sm" src="${esc(getWorkerPhoto(u.id, u))}" alt="">
               <div style="flex:1">
                 <strong>${esc(u.name)}</strong> ${ageBadge(u)}
                 <div class="mut">أوردرات: ${esc(ordersTxt)}</div>
@@ -1298,6 +1343,7 @@ function renderApp() {
 
   } else if (tab === "workers" && isStaff(myDoc)) {
     const activeWorkers = allArr.filter(u => u.status !== "banned");
+    ensureCardsLoaded(activeWorkers.map(u => u.id));
     body.innerHTML = `<div class="card"><h2>العمال (${activeWorkers.length})</h2><input id="wSearch" placeholder="بحث بالاسم أو اللقب أو التليفون أو رقم البطاقة..."><div id="wList"></div></div>`;
     const drawList = () => {
       const q = (document.getElementById("wSearch")?.value || "").trim().toLowerCase();
@@ -1305,7 +1351,7 @@ function renderApp() {
       document.getElementById("wList").innerHTML = filtered.map(u => `
         <div class="card click-row" style="margin-top:8px" onclick="window.openWorkerModal('${esc(u.id)}')">
           <div class="row">
-            <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+            <img class="avatar-sm" src="${esc(getWorkerPhoto(u.id, u))}" alt="">
             <div>
               <b>${esc(u.name)}</b> ${ageBadge(u)} ${u.nick ? `<span class="pill">${esc(u.nick)}</span>` : ""} <span class="pill">${esc(u.status)}</span>
               <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")} | بطاقة: ${esc(u.nid || "-")}</div>
@@ -1317,13 +1363,14 @@ function renderApp() {
     document.getElementById("wSearch").oninput = drawList;
 
   } else if (tab === "banned" && isStaff(myDoc)) {
+    ensureCardsLoaded(bannedList.map(u => u.id));
     body.innerHTML = `
       <div class="card">
         <h2>العمال المحظورون (${bannedList.length})</h2>
         ${bannedList.length ? bannedList.map(u => `
           <div class="card" style="margin-top:8px">
             <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
-              <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+              <img class="avatar-sm" src="${esc(getWorkerPhoto(u.id, u))}" alt="">
               <div>
                 <b>${esc(u.name)}</b> ${ageBadge(u)}
                 <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")}</div>
@@ -1343,6 +1390,7 @@ function renderApp() {
 
   } else if (tab === "admins" && isOwner(myDoc)) {
     const candidates = allArr.filter(u => u.status === "ok" && u.role !== "owner");
+    ensureCardsLoaded(candidates.map(u => u.id));
     body.innerHTML = `
       <div class="card">
         <h2>إدارة الأدمن الاحتياطي وصلاحياته</h2>
@@ -1354,7 +1402,7 @@ function renderApp() {
             <div class="card" style="margin-top:10px">
               <div class="row" style="justify-content:space-between">
                 <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
-                  <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+                  <img class="avatar-sm" src="${esc(getWorkerPhoto(u.id, u))}" alt="">
                   <div>
                     <b>${esc(u.name)}</b> ${ageBadge(u)}
                     <div class="mut">الحالة: ${isAdm ? "أدمن احتياطي" : "عامل"}</div>
@@ -1438,6 +1486,9 @@ function attachListeners(userDocData) {
       if (!myDoc) { renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم..."); return; }
       if (myDoc.status !== "ok") { renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`); return; }
       renderApp();
+      if (["workers", "reqs", "banned", "admins", "pay"].includes(tab)) {
+        ensureCardsLoaded(Object.keys(usersMap));
+      }
     }, err => setAuthError("تعذر قراءة بيانات المستخدمين: " + err.message));
 
     unsubTx = onSnapshot(query(collection(db, "transactions"), orderBy("createdAt", "desc")), snap => {
