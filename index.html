@@ -433,3 +433,715 @@ function renderAuthScreen(mode = "login", regType = "worker") {
         if (!area) return showErr("اكتب إنت منين");
         if (!isValidNid(nid)) return showErr("رقم البطاقة لازم يكون 14 رقم صحيح");
         if (!pw || pw.length < 6) return showErr("الباسورد لازم 6 أحرف أو أرقام على الأقل");
+        busy = true; showErr("");
+        try {
+          if (!cardData && cardInput.files?.[0]) cardData = await compressImage(cardInput.files[0], 800, 0.7);
+          if (!faceData && faceInput.files?.[0]) faceData = await compressImage(faceInput.files[0], 700, 0.7);
+          if (!cardData || !faceData) { busy = false; return showErr("ارفع صورة البطاقة والصورة الشخصية الأول"); }
+          const cred = await createUserWithEmailAndPassword(auth, phoneToEmail(phone), pw);
+          const uid = cred.user.uid;
+          await setDoc(doc(db, "cards", uid), { card: cardData, face: faceData, updatedAt: serverTimestamp() });
+          await setDoc(doc(db, "users", uid), {
+            name, nick, phone, area, nid, birthDate: birthDate || "",
+            face: faceData, rejectReason: "",
+            status: "pending", role: "worker", perms: {}, createdAt: serverTimestamp()
+          });
+        } catch (e) { showErr(e.message || "حصل خطأ أثناء التسجيل"); }
+        finally { busy = false; }
+      };
+    } else {
+      regFormBox.innerHTML = `
+        <label>اسم صاحب الجروب</label>
+        <input id="oName" placeholder="الاسم">
+        <label>رقم التليفون</label>
+        <input id="oPhone" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx">
+        <label>كلمة المرور (6 حروف أو أرقام على الأقل)</label>
+        <input id="oPass" type="password" placeholder="كلمة المرور">
+        <button class="pri" id="btnRegOwner" style="width:100%">تسجيل صاحب الجروب</button>
+      `;
+      document.getElementById("btnRegOwner").onclick = async () => {
+        if (busy) return;
+        const name = document.getElementById("oName").value.trim();
+        const phone = document.getElementById("oPhone").value.trim();
+        const pw = document.getElementById("oPass").value;
+        if (!name) return showErr("اكتب الاسم");
+        if (!isValidPhone(phone)) return showErr("رقم التليفون لازم 11 رقم ويبدأ بـ 01");
+        if (!pw || pw.length < 6) return showErr("الباسورد لازم 6 أحرف أو أرقام على الأقل");
+        busy = true; showErr("");
+        try {
+          const cfgSnap = await getDoc(doc(db, "config", "owner"));
+          if (cfgSnap.exists()) { busy = false; return showErr("حساب صاحب الجروب مسجل بالفعل"); }
+          const cred = await createUserWithEmailAndPassword(auth, phoneToEmail(phone), pw);
+          const uid = cred.user.uid;
+          await setDoc(doc(db, "config", "owner"), { uid });
+          await setDoc(doc(db, "users", uid), {
+            name, nick: "", phone, area: "", nid: "", face: "",
+            status: "ok", role: "owner",
+            perms: { approve: true, orders: true, cards: true, pay: true },
+            createdAt: serverTimestamp()
+          });
+        } catch (e) { showErr(e.message || "تعذر إنشاء حساب صاحب الجروب"); }
+        finally { busy = false; }
+      };
+    }
+  }
+}
+
+function isStaff(docObj = myDoc) { return docObj && docObj.status === "ok" && (docObj.role === "owner" || docObj.role === "admin"); }
+function can(perm) { if (!isStaff(myDoc)) return false; if (myDoc.role === "owner") return true; return Boolean(myDoc.perms && myDoc.perms[perm]); }
+
+function getOrderStage(o) {
+  if (o.stage) return o.stage;
+  if (o.paid) return "done_paid";
+  if (o.done) return "done_unpaid";
+  return "upcoming";
+}
+
+function getWorkerFinance(uid) {
+  let earned = 0, advances = 0, paid = 0;
+  txList.forEach(t => {
+    if (t.workerId !== uid) return;
+    const amt = Number(t.amount || 0);
+    if (t.type === "earning") earned += amt;
+    else if (t.type === "advance") advances += amt;
+    else if (t.type === "payout") paid += amt;
+  });
+  return { earned, advances, paid, remaining: earned - advances - paid };
+}
+
+window.openWorkerModal = async function(uid) {
+  const u = usersMap[uid];
+  if (!u) return;
+  let cardObj = { card: "", face: u.face || "" };
+  if (can("cards") || uid === me?.uid) {
+    try {
+      const snap = await getDoc(doc(db, "cards", uid));
+      if (snap.exists()) cardObj = { ...cardObj, ...snap.data() };
+    } catch (_) {}
+  }
+  const fin = getWorkerFinance(uid);
+  const safeName = (u.name || "worker").replace(/[^\w\u0600-\u06FF-]+/g, "_");
+  const faceSrc = cardObj.face || u.face || LOGO;
+  const cardSrc = cardObj.card || "";
+
+  window._dlFace = faceSrc;
+  window._dlCard = cardSrc;
+  window._dlName = safeName;
+
+  const isOwner = myDoc?.role === "owner";
+  const isAdm = u.role === "admin";
+
+  document.getElementById("modalCard").innerHTML = `
+    <div class="hdr">
+      <div class="row">
+        <img class="avatar-lg" src="${esc(faceSrc)}" alt="صورة العامل">
+        <div>
+          <h3>${esc(u.name)} ${ageBadge(u)}</h3>
+          <div class="mut">الحالة: <span class="pill">${esc(u.status || "-")}</span> • الدور: ${esc(u.role || "worker")}</div>
+          <div class="mut">تليفون: <span class="ltr">${esc(u.phone || "-")}</span> | من: ${esc(u.area || "-")}</div>
+          <div class="mut">بطاقة: <span class="ltr">${esc(u.nid || "-")}</span></div>
+        </div>
+      </div>
+      <button class="sm" onclick="window.closeElgendyModal()">إغلاق</button>
+    </div>
+
+    ${isStaff(myDoc) ? `
+      <div class="stat-grid">
+        <div class="stat-box"><div class="mut">المستحقات</div><div><strong>${fin.earned} ج</strong></div></div>
+        <div class="stat-box"><div class="mut">السلف</div><div><strong>${fin.advances} ج</strong></div></div>
+        <div class="stat-box"><div class="mut">المقبوض</div><div><strong>${fin.paid} ج</strong></div></div>
+        <div class="stat-box"><div class="mut">الباقي</div><div><strong class="${fin.remaining >= 0 ? "ok" : "bad"}">${fin.remaining} ج</strong></div></div>
+      </div>
+    ` : ""}
+
+    <div class="card" style="margin-bottom:10px">
+      <div class="row" style="justify-content:space-between">
+        <strong>الصورة الشخصية</strong>
+        <button class="sm pri" onclick="window.dlElgendyImg(window._dlFace, window._dlName + '_face.jpg')">تنزيل الصورة الشخصية</button>
+      </div>
+      <img class="doc-img" src="${esc(faceSrc)}" alt="الصورة الشخصية">
+    </div>
+
+    <div class="card" style="margin-bottom:10px">
+      <div class="row" style="justify-content:space-between">
+        <strong>صورة البطاقة</strong>
+        ${cardSrc ? `<button class="sm pri" onclick="window.dlElgendyImg(window._dlCard, window._dlName + '_card.jpg')">تنزيل البطاقة</button>` : `<span class="mut">غير متوفرة</span>`}
+      </div>
+      ${cardSrc ? `<img class="doc-img" src="${esc(cardSrc)}" alt="صورة البطاقة">` : `<div class="mut">لا توجد صورة بطاقة معروضة</div>`}
+    </div>
+
+    ${can("approve") && uid !== me.uid ? `
+      <div class="row">
+        ${u.status !== "ok" ? `<button class="sm ok" id="mApprove">قبول / تفعيل</button>` : ""}
+        ${u.status !== "banned" ? `<button class="sm bad" id="mBan">حظر العامل</button>` : `<button class="sm ok" id="mUnban">فك الحظر</button>`}
+        ${u.status === "pending" ? `<button class="sm warn" id="mReject">رفض بسبب</button>` : ""}
+        ${isOwner && u.role !== "owner" ? `<button class="sm" id="mRole">${isAdm ? "سحب الأدمن" : "ترقية لأدمن"}</button>` : ""}
+      </div>
+    ` : ""}
+  `;
+
+  document.getElementById("modalBg").classList.add("open");
+
+  if (document.getElementById("mApprove")) {
+    document.getElementById("mApprove").onclick = async () => {
+      await updateDoc(doc(db, "users", uid), { status: "ok", rejectReason: "" });
+      closeModal();
+    };
+  }
+  if (document.getElementById("mBan")) {
+    document.getElementById("mBan").onclick = async () => {
+      if (!confirm("تأكيد حظر هذا الحساب؟")) return;
+      await updateDoc(doc(db, "users", uid), { status: "banned" });
+      closeModal();
+    };
+  }
+  if (document.getElementById("mUnban")) {
+    document.getElementById("mUnban").onclick = async () => {
+      await updateDoc(doc(db, "users", uid), { status: "ok" });
+      closeModal();
+    };
+  }
+  if (document.getElementById("mReject")) {
+    document.getElementById("mReject").onclick = () => window.openRejectModal(uid);
+  }
+  if (document.getElementById("mRole")) {
+    document.getElementById("mRole").onclick = async () => {
+      await updateDoc(doc(db, "users", uid), {
+        role: isAdm ? "worker" : "admin",
+        perms: isAdm ? {} : { approve: true, orders: true, cards: true, pay: true }
+      });
+      closeModal();
+    };
+  }
+};
+
+window.openRejectModal = function(uid) {
+  const u = usersMap[uid];
+  document.getElementById("modalCard").innerHTML = `
+    <h3>رفض طلب الانضمام</h3>
+    <div class="mut">العامل: <strong>${esc(u?.name || "")}</strong></div>
+    <label style="margin-top:8px">سبب الرفض (سيظهر للعامل لتعديل المطلوب وإعادة التقديم)</label>
+    <textarea id="rejectReasonTxt" placeholder="مثال: صورة البطاقة غير واضحة أو الصورة الشخصية قديمة"></textarea>
+    <div class="row">
+      <button class="sm bad" id="btnConfirmReject">تأكيد الرفض</button>
+      <button class="sm" onclick="window.closeElgendyModal()">إلغاء</button>
+    </div>
+  `;
+  document.getElementById("modalBg").classList.add("open");
+  document.getElementById("btnConfirmReject").onclick = async () => {
+    const reason = document.getElementById("rejectReasonTxt").value.trim() || "يرجى تعديل البيانات أو الصور وإعادة إرسال الطلب.";
+    await updateDoc(doc(db, "users", uid), { status: "rejected", rejectReason: reason });
+    closeModal();
+  };
+};
+
+window.closeElgendyModal = closeModal;
+window.dlElgendyImg = downloadImage;
+
+function renderSettingsCard(containerId) {
+  const host = document.getElementById(containerId);
+  if (!host) return;
+  host.innerHTML = `
+    <div class="card">
+      <h2>الإعدادات</h2>
+      <h3>تغيير كلمة السر</h3>
+      <label>كلمة السر الحالية</label>
+      <input id="curPw" type="password" placeholder="كلمة السر الحالية">
+      <label>كلمة السر الجديدة (6 أحرف أو أرقام على الأقل)</label>
+      <input id="newPw" type="password" placeholder="كلمة السر الجديدة">
+      <button class="pri" id="btnChangePw">تحديث كلمة السر</button>
+      <div id="pwMsg" style="margin-top:6px"></div>
+
+      <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+
+      <h3 class="bad">حذف الحساب</h3>
+      <div class="mut">سيتم حذف بياناتك من قاعدة البيانات ومحاولة حذف حساب الدخول.</div>
+      <label style="margin-top:6px">كلمة السر الحالية لتأكيد الحذف</label>
+      <input id="delPw" type="password" placeholder="كلمة السر الحالية">
+      <button class="bad" id="btnDeleteAcc">حذف الحساب نهائياً</button>
+      <div id="delMsg" style="margin-top:6px"></div>
+    </div>
+  `;
+
+  document.getElementById("btnChangePw").onclick = async () => {
+    const msg = document.getElementById("pwMsg");
+    msg.className = "bad"; msg.textContent = "";
+    const curPw = document.getElementById("curPw").value;
+    const newPw = document.getElementById("newPw").value;
+    if (!curPw || newPw.length < 6) {
+      msg.textContent = "اكتب كلمة السر الحالية وكلمة سر جديدة لا تقل عن 6 أحرف";
+      return;
+    }
+    try {
+      const cred = EmailAuthProvider.credential(me.email, curPw);
+      await reauthenticateWithCredential(me, cred);
+      await updatePassword(me, newPw);
+      document.getElementById("curPw").value = "";
+      document.getElementById("newPw").value = "";
+      msg.className = "ok";
+      msg.textContent = "تم تغيير كلمة السر بنجاح";
+    } catch (e) {
+      msg.textContent = e.message || "تعذر تغيير كلمة السر";
+    }
+  };
+
+  document.getElementById("btnDeleteAcc").onclick = async () => {
+    const msg = document.getElementById("delMsg");
+    msg.className = "bad"; msg.textContent = "";
+    if (!confirm("هل أنت متأكد من حذف الحساب نهائياً؟")) return;
+    const delPw = document.getElementById("delPw").value;
+    try {
+      if (delPw && me.email) {
+        const cred = EmailAuthProvider.credential(me.email, delPw);
+        await reauthenticateWithCredential(me, cred);
+      }
+      const uid = me.uid;
+      await deleteDoc(doc(db, "cards", uid)).catch(() => {});
+      await deleteDoc(doc(db, "users", uid)).catch(() => {});
+      await deleteUser(me);
+    } catch (e) {
+      msg.textContent = e.message || "تعذر حذف الحساب";
+    }
+  };
+}
+
+function renderApp() {
+  document.getElementById("ov").style.display = "none";
+  const appEl = document.getElementById("app");
+  appEl.style.display = "block";
+  const roleLabel = myDoc.role === "owner" ? "صاحب الجروب" : (myDoc.role === "admin" ? "أدمن" : "عامل");
+  const allArr = Object.entries(usersMap).map(([id, u]) => ({ id, ...u }));
+  const pendingList = allArr.filter(u => u.status === "pending");
+  const bannedList = allArr.filter(u => u.status === "banned");
+
+  let navHtml = `<button class="${tab === "orders" ? "pri" : ""}" id="tOrders">الأوردرات</button>`;
+  if (can("approve")) navHtml += `<button class="${tab === "reqs" ? "pri" : ""}" id="tReqs">الطلبات (${pendingList.length})</button>`;
+  if (isStaff(myDoc) || can("pay")) navHtml += `<button class="${tab === "pay" ? "pri" : ""}" id="tPay">القبض والسلف</button>`;
+  if (isStaff(myDoc)) navHtml += `<button class="${tab === "workers" ? "pri" : ""}" id="tWorkers">العمال</button>`;
+  if (isStaff(myDoc)) navHtml += `<button class="${tab === "banned" ? "pri" : ""}" id="tBanned">المحظورون (${bannedList.length})</button>`;
+  if (myDoc.role === "owner") navHtml += `<button class="${tab === "admins" ? "pri" : ""}" id="tAdmins">الأدمن</button>`;
+  navHtml += `<button class="${tab === "settings" ? "pri" : ""}" id="tSettings">الإعدادات</button>`;
+
+  appEl.innerHTML = `
+    <div class="card">
+      <div class="hdr">
+        <div class="row click-row" onclick="window.openWorkerModal('${esc(me.uid)}')">
+          <img class="logo" src="${esc(getAvatar(me.uid, myDoc))}" alt="لوجو">
+          <div>
+            <h2>${esc(myDoc.name)} ${ageBadge(myDoc)}</h2>
+            <div class="mut">${esc(roleLabel)} • <span class="ltr">${esc(myDoc.phone || "")}</span></div>
+          </div>
+        </div>
+        <button class="sm" id="btnLogout">خروج</button>
+      </div>
+      <div class="tabs">${navHtml}</div>
+    </div>
+    <div id="viewBody"></div>
+  `;
+
+  document.getElementById("btnLogout").onclick = () => signOut(auth);
+  document.getElementById("tOrders").onclick = () => { tab = "orders"; renderApp(); };
+  if (document.getElementById("tReqs")) document.getElementById("tReqs").onclick = () => { tab = "reqs"; renderApp(); };
+  if (document.getElementById("tPay")) document.getElementById("tPay").onclick = () => { tab = "pay"; renderApp(); };
+  if (document.getElementById("tWorkers")) document.getElementById("tWorkers").onclick = () => { tab = "workers"; renderApp(); };
+  if (document.getElementById("tBanned")) document.getElementById("tBanned").onclick = () => { tab = "banned"; renderApp(); };
+  if (document.getElementById("tAdmins")) document.getElementById("tAdmins").onclick = () => { tab = "admins"; renderApp(); };
+  document.getElementById("tSettings").onclick = () => { tab = "settings"; renderApp(); };
+
+  const body = document.getElementById("viewBody");
+
+  if (tab === "orders") {
+    const counts = { upcoming: 0, active: 0, done_unpaid: 0, done_paid: 0 };
+    ordersList.forEach(o => {
+      const st = getOrderStage(o);
+      if (counts[st] !== undefined) counts[st]++;
+    });
+
+    const filterBarHtml = isStaff(myDoc) ? `
+      <div class="flt-grid">
+        <button class="sm ${orderFilter === "upcoming" ? "acc" : ""}" data-flt="upcoming">مطلوبة (لسه ما بدأتش) (${counts.upcoming})</button>
+        <button class="sm ${orderFilter === "active" ? "acc" : ""}" data-flt="active">شغالة دلوقتي (${counts.active})</button>
+        <button class="sm ${orderFilter === "done_unpaid" ? "acc" : ""}" data-flt="done_unpaid">اتنفذت ولسه ما اتقبضتش (${counts.done_unpaid})</button>
+        <button class="sm ${orderFilter === "done_paid" ? "acc" : ""}" data-flt="done_paid">اتنفذت واتقبضت (${counts.done_paid})</button>
+      </div>
+    ` : "";
+
+    const filteredOrders = isStaff(myDoc)
+      ? ordersList.filter(o => getOrderStage(o) === orderFilter)
+      : ordersList.filter(o => getOrderStage(o) !== "done_paid");
+
+    let createFormHtml = can("orders") ? `
+      <div class="card">
+        <h2>أوردر جديد</h2>
+        <label>اسم الأوردر</label><input id="oTitle" placeholder="مثال: ماتش الأهلي - بوابات">
+        <label>التاريخ</label><input id="oDate" type="date">
+        <label>الوقت</label><input id="oTime" type="time">
+        <label>المكان</label><input id="oPlace" placeholder="المكان">
+        <label>العدد المطلوب</label><input id="oNeed" type="number" min="1" placeholder="مثال: 20">
+        <button class="pri" id="btnAddOrder" style="width:100%">نشر الأوردر</button>
+      </div>` : "";
+
+    const stageLabels = {
+      upcoming: "مطلوبة (لسه ما بدأتش)",
+      active: "شغالة دلوقتي",
+      done_unpaid: "اتنفذت ولسه ما اتقبضتش",
+      done_paid: "اتنفذت واتقبضت"
+    };
+
+    const ordersHtml = filteredOrders.length ? filteredOrders.map(o => {
+      const rObj = respMap[o.id] || {};
+      const yesList = Object.entries(rObj)
+        .filter(([, v]) => v && v.yes === true)
+        .map(([uid, v]) => ({ uid, ...v }))
+        .sort((a, b) => (a.t?.toMillis?.() || 0) - (b.t?.toMillis?.() || 0));
+      const need = Number(o.need || 0);
+      const myIdx = yesList.findIndex(x => x.uid === me.uid);
+      const myResp = rObj[me.uid];
+      const st = getOrderStage(o);
+
+      let statusBadge = `<span class="pill">${esc(stageLabels[st] || st)}</span>`;
+      if (myResp) {
+        if (myResp.yes === false) statusBadge = `<span class="pill">مش جاي</span>`;
+        else if (myIdx !== -1 && myIdx < need) statusBadge = `<span class="pill ok">مؤكد (${myIdx + 1} من ${need})</span>`;
+        else statusBadge = `<span class="pill warn">احتياطي رقم ${myIdx - need + 1}</span>`;
+      }
+
+      const confirmedBadges = yesList.map((item, idx) => {
+        const uObj = usersMap[item.uid] || {};
+        const tag = idx < need ? "مؤكد" : "احتياطي";
+        return `
+          <span class="pill click-row" style="margin-top:4px" onclick="window.openWorkerModal('${esc(item.uid)}')">
+            ${esc(uObj.name || item.name || item.uid)} ${ageBadge(uObj)} (${tag})
+          </span>
+        `;
+      }).join("");
+
+      return `
+        <div class="card">
+          <div class="row" style="justify-content:space-between"><h3>${esc(o.title)}</h3>${statusBadge}</div>
+          <div class="mut">التاريخ: ${esc(o.date || "-")} | الوقت: ${esc(o.time || "-")} | المكان: ${esc(o.place || "-")}</div>
+          <div class="mut" style="margin-top:4px">المطلوب: ${need} | المؤكدون: ${Math.min(yesList.length, need)} | الاحتياطي: ${Math.max(0, yesList.length - need)}</div>
+          ${isStaff(myDoc) && confirmedBadges ? `<div class="row" style="margin-top:6px">${confirmedBadges}</div>` : ""}
+          <div class="row" style="margin-top:10px">
+            <button class="sm ok btn-yes" data-oid="${esc(o.id)}">جاي</button>
+            <button class="sm btn-no" data-oid="${esc(o.id)}">مش جاي</button>
+            ${can("orders") ? `
+              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="upcoming">مطلوبة</button>
+              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="active">شغالة دلوقتي</button>
+              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="done_unpaid">اتنفذت/ما اتقبضتش</button>
+              <button class="sm btn-stage" data-oid="${esc(o.id)}" data-st="done_paid">اتنفذت/اتقبضت</button>
+              <button class="sm bad btn-del-order" data-oid="${esc(o.id)}">حذف</button>
+            ` : ""}
+          </div>
+        </div>`;
+    }).join("") : `<div class="card"><p class="mut">مفيش أوردرات في هذا القسم حالياً.</p></div>`;
+
+    body.innerHTML = filterBarHtml + createFormHtml + ordersHtml;
+
+    body.querySelectorAll("[data-flt]").forEach(b => {
+      b.onclick = () => { orderFilter = b.dataset.flt; renderApp(); };
+    });
+
+    if (document.getElementById("btnAddOrder")) {
+      document.getElementById("btnAddOrder").onclick = async () => {
+        const title = document.getElementById("oTitle").value.trim();
+        const date = document.getElementById("oDate").value;
+        const time = document.getElementById("oTime").value;
+        const place = document.getElementById("oPlace").value.trim();
+        const need = Number(document.getElementById("oNeed").value);
+        if (!title || !need || need < 1) return alert("اكتب اسم الأوردر والعدد المطلوب");
+        await addDoc(collection(db, "orders"), {
+          title, date, time, place, need,
+          stage: orderFilter || "upcoming",
+          createdAt: serverTimestamp()
+        });
+        document.getElementById("oTitle").value = "";
+        document.getElementById("oPlace").value = "";
+        document.getElementById("oNeed").value = "";
+      };
+    }
+    body.querySelectorAll(".btn-yes").forEach(btn => { btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), { o: btn.dataset.oid, yes: true, t: serverTimestamp(), name: myDoc.nick || myDoc.name || "" }); });
+    body.querySelectorAll(".btn-no").forEach(btn => { btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), { o: btn.dataset.oid, yes: false, t: serverTimestamp(), name: myDoc.nick || myDoc.name || "" }); });
+    body.querySelectorAll(".btn-stage").forEach(btn => {
+      btn.onclick = () => updateDoc(doc(db, "orders", btn.dataset.oid), {
+        stage: btn.dataset.st,
+        done: btn.dataset.st === "done_unpaid" || btn.dataset.st === "done_paid",
+        paid: btn.dataset.st === "done_paid"
+      });
+    });
+    body.querySelectorAll(".btn-del-order").forEach(btn => { btn.onclick = async () => { if (confirm("متأكد من حذف الأوردر؟")) await deleteDoc(doc(db, "orders", btn.dataset.oid)); }; });
+
+  } else if (tab === "reqs" && can("approve")) {
+    body.innerHTML = `
+      <div class="card">
+        <h2>طلبات الانضمام (${pendingList.length})</h2>
+        <div id="reqsList">
+          ${pendingList.length ? pendingList.map(u => `
+            <div class="card" style="margin-top:10px">
+              <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
+                <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+                <div>
+                  <h3>${esc(u.name)} ${ageBadge(u)} ${u.nick ? `(${esc(u.nick)})` : ""}</h3>
+                  <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")} | بطاقة: ${esc(u.nid || "-")}</div>
+                </div>
+              </div>
+              <div id="cardBox_${esc(u.id)}" class="mut" style="margin-top:6px"></div>
+              <div class="row" style="margin-top:10px">
+                <button class="sm btn-show-card" data-uid="${esc(u.id)}">عرض البطاقة</button>
+                <button class="sm" onclick="window.openWorkerModal('${esc(u.id)}')">فتح الملف</button>
+                <button class="sm ok btn-app" data-uid="${esc(u.id)}">قبول</button>
+                <button class="sm bad btn-rej" data-uid="${esc(u.id)}">رفض</button>
+              </div>
+            </div>`).join("") : `<p class="mut">مفيش طلبات جديدة</p>`}
+        </div>
+      </div>`;
+    body.querySelectorAll(".btn-show-card").forEach(btn => {
+      btn.onclick = async () => {
+        const uid = btn.dataset.uid, box = document.getElementById("cardBox_" + uid);
+        if (!can("cards")) { box.innerHTML = `<span class="bad">معندكش صلاحية عرض الصور</span>`; return; }
+        box.textContent = "جاري تحميل الصور...";
+        const snap = await getDoc(doc(db, "cards", uid));
+        if (!snap.exists()) { box.innerHTML = `<span class="mut">لا توجد صور محفوظة</span>`; return; }
+        const d = snap.data();
+        box.innerHTML = `<div class="row">${d.card ? `<img src="${d.card}" class="img-prev" alt="البطاقة">` : ""}${d.face ? `<img src="${d.face}" class="img-prev" alt="الشخصية">` : ""}</div>`;
+      };
+    });
+    body.querySelectorAll(".btn-app").forEach(btn => { btn.onclick = () => updateDoc(doc(db, "users", btn.dataset.uid), { status: "ok", rejectReason: "" }); });
+    body.querySelectorAll(".btn-rej").forEach(btn => { btn.onclick = () => window.openRejectModal(btn.dataset.uid); });
+
+  } else if (tab === "pay" && (isStaff(myDoc) || can("pay"))) {
+    const workersOnly = allArr.filter(u => u.role === "worker" && u.status === "ok");
+    body.innerHTML = `
+      <div class="card">
+        <h2>القبض والسلف</h2>
+        <label>اختر العامل</label>
+        <select id="payWorker">
+          ${workersOnly.map(u => `<option value="${esc(u.id)}">${esc(u.name)} (${esc(u.phone || "")})</option>`).join("")}
+        </select>
+        <label>نوع الحركة</label>
+        <select id="payType">
+          <option value="earning">مستحق / يومية (+)</option>
+          <option value="advance">سلفة (-)</option>
+          <option value="payout">صرف / قبض (-)</option>
+        </select>
+        <label>المبلغ (جنيه)</label>
+        <input id="payAmount" type="number" min="1" step="0.5" placeholder="مثال: 350">
+        <label>ملاحظة</label>
+        <input id="payNote" placeholder="مثال: يومية أوردر أو سلفة">
+        <button class="pri" id="btnAddTx" style="width:100%">تسجيل الحركة</button>
+        <div id="payMsg" style="margin-top:6px"></div>
+      </div>
+
+      <div class="card">
+        <h2>حسابات العمال</h2>
+        ${workersOnly.length ? workersOnly.map(u => {
+          const fin = getWorkerFinance(u.id);
+          return `
+            <div class="card click-row" style="margin-top:8px" onclick="window.openWorkerModal('${esc(u.id)}')">
+              <div class="row">
+                <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+                <div>
+                  <strong>${esc(u.name)}</strong> ${ageBadge(u)}
+                  <div class="mut">مستحقات: ${fin.earned} ج | سلف: ${fin.advances} ج | مقبوض: ${fin.paid} ج | <strong class="${fin.remaining >= 0 ? "ok" : "bad"}">الباقي: ${fin.remaining} ج</strong></div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("") : `<p class="mut">لا يوجد عمال مقبولون</p>`}
+      </div>
+
+      <div class="card">
+        <h2>سجل الحركات الأخيرة</h2>
+        ${txList.length ? txList.slice(0, 20).map(t => {
+          const lbl = t.type === "earning" ? "مستحق (+)" : (t.type === "advance" ? "سلفة (-)" : "قبض (-)");
+          return `
+            <div class="card" style="margin-top:8px">
+              <strong>${esc(t.workerName || "")}</strong> • <span class="pill">${esc(lbl)}</span> • <strong>${esc(t.amount)} ج</strong>
+              ${t.note ? `<div class="mut">${esc(t.note)}</div>` : ""}
+            </div>
+          `;
+        }).join("") : `<p class="mut">لا توجد حركات مسجلة</p>`}
+      </div>
+    `;
+
+    document.getElementById("btnAddTx").onclick = async () => {
+      const msg = document.getElementById("payMsg");
+      msg.className = "bad"; msg.textContent = "";
+      const workerId = document.getElementById("payWorker").value;
+      const type = document.getElementById("payType").value;
+      const amount = Number(document.getElementById("payAmount").value);
+      const note = document.getElementById("payNote").value.trim();
+      if (!workerId || !amount || amount <= 0) {
+        msg.textContent = "اختر العامل واكتب مبلغ صحيح";
+        return;
+      }
+      const wObj = usersMap[workerId] || {};
+      await addDoc(collection(db, "transactions"), {
+        workerId,
+        workerName: wObj.name || "",
+        type,
+        amount,
+        note,
+        createdAt: serverTimestamp()
+      });
+      document.getElementById("payAmount").value = "";
+      document.getElementById("payNote").value = "";
+      msg.className = "ok";
+      msg.textContent = "تم تسجيل الحركة بنجاح";
+    };
+
+  } else if (tab === "workers" && isStaff(myDoc)) {
+    const activeWorkers = allArr.filter(u => u.status !== "banned");
+    body.innerHTML = `<div class="card"><h2>العمال (${activeWorkers.length})</h2><input id="wSearch" placeholder="بحث بالاسم أو اللقب أو التليفون أو رقم البطاقة..."><div id="wList"></div></div>`;
+    const drawList = () => {
+      const q = (document.getElementById("wSearch")?.value || "").trim().toLowerCase();
+      const filtered = activeWorkers.filter(u => !q || String(u.name || "").toLowerCase().includes(q) || String(u.nick || "").toLowerCase().includes(q) || String(u.phone || "").includes(q) || String(u.nid || "").includes(q));
+      document.getElementById("wList").innerHTML = filtered.map(u => `
+        <div class="card click-row" style="margin-top:8px" onclick="window.openWorkerModal('${esc(u.id)}')">
+          <div class="row">
+            <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+            <div>
+              <b>${esc(u.name)}</b> ${ageBadge(u)} ${u.nick ? `<span class="pill">${esc(u.nick)}</span>` : ""} <span class="pill">${esc(u.status)}</span>
+              <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")} | بطاقة: ${esc(u.nid || "-")}</div>
+            </div>
+          </div>
+        </div>`).join("") || `<p class="mut">لا يوجد نتائج</p>`;
+    };
+    drawList();
+    document.getElementById("wSearch").oninput = drawList;
+
+  } else if (tab === "banned" && isStaff(myDoc)) {
+    body.innerHTML = `
+      <div class="card">
+        <h2>العمال المحظورون (${bannedList.length})</h2>
+        ${bannedList.length ? bannedList.map(u => `
+          <div class="card" style="margin-top:8px">
+            <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
+              <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+              <div>
+                <b>${esc(u.name)}</b> ${ageBadge(u)}
+                <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")}</div>
+              </div>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button class="sm ok btn-unban" data-uid="${esc(u.id)}">فك الحظر</button>
+              <button class="sm" onclick="window.openWorkerModal('${esc(u.id)}')">فتح الملف</button>
+            </div>
+          </div>
+        `).join("") : `<p class="mut">لا يوجد حسابات محظورة</p>`}
+      </div>
+    `;
+    body.querySelectorAll(".btn-unban").forEach(btn => {
+      btn.onclick = () => updateDoc(doc(db, "users", btn.dataset.uid), { status: "ok" });
+    });
+
+  } else if (tab === "admins" && myDoc.role === "owner") {
+    const candidates = allArr.filter(u => u.status === "ok" && u.role !== "owner");
+    body.innerHTML = `
+      <div class="card">
+        <h2>إدارة صلاحيات الأدمن</h2>
+        ${candidates.length ? candidates.map(u => {
+          const isAdm = u.role === "admin";
+          return `
+            <div class="card" style="margin-top:8px">
+              <div class="row" style="justify-content:space-between">
+                <div class="row click-row" onclick="window.openWorkerModal('${esc(u.id)}')">
+                  <img class="avatar-sm" src="${esc(getAvatar(u.id, u))}" alt="">
+                  <div>
+                    <b>${esc(u.name)}</b> ${ageBadge(u)}
+                    <div class="mut">الدور الحالي: ${isAdm ? "أدمن" : "عامل"}</div>
+                  </div>
+                </div>
+                <button class="sm ${isAdm ? "bad" : "acc"} btn-toggle-adm" data-uid="${esc(u.id)}" data-adm="${isAdm}">
+                  ${isAdm ? "سحب صلاحية الأدمن" : "ترقية لأدمن"}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("") : `<p class="mut">لا يوجد مستخدمون مؤهلون لإدارة الصلاحيات</p>`}
+      </div>
+    `;
+    body.querySelectorAll(".btn-toggle-adm").forEach(btn => {
+      btn.onclick = () => {
+        const currentlyAdm = btn.dataset.adm === "true";
+        updateDoc(doc(db, "users", btn.dataset.uid), {
+          role: currentlyAdm ? "worker" : "admin",
+          perms: currentlyAdm ? {} : { approve: true, orders: true, cards: true, pay: true }
+        });
+      };
+    });
+
+  } else if (tab === "settings") {
+    body.innerHTML = `<div id="settingsHost"></div>`;
+    renderSettingsCard("settingsHost");
+  }
+}
+
+function attachListeners(userDocData) {
+  if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+  if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+  if (unsubTx) { unsubTx(); unsubTx = null; }
+  Object.values(unsubResp).forEach(fn => fn && fn());
+  unsubResp = {};
+
+  if (isStaff(userDocData)) {
+    unsubUsers = onSnapshot(collection(db, "users"), snap => {
+      usersMap = {}; snap.forEach(d => { usersMap[d.id] = d.data(); });
+      myDoc = usersMap[me.uid] || userDocData || null;
+      if (!myDoc) { renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم..."); return; }
+      if (myDoc.status !== "ok") { renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`); return; }
+      renderApp();
+    }, err => setAuthError("تعذر قراءة بيانات المستخدمين: " + err.message));
+
+    unsubTx = onSnapshot(query(collection(db, "transactions"), orderBy("createdAt", "desc")), snap => {
+      txList = []; snap.forEach(d => txList.push({ id: d.id, ...d.data() }));
+      if (myDoc && myDoc.status === "ok" && (tab === "pay" || tab === "workers")) renderApp();
+    }, err => console.warn("tx listener:", err.message));
+  } else {
+    unsubUsers = onSnapshot(doc(db, "users", me.uid), snap => {
+      myDoc = snap.exists() ? snap.data() : null;
+      if (!myDoc) { usersMap = {}; renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم..."); return; }
+      usersMap = { [me.uid]: myDoc };
+      if (myDoc.status !== "ok") { renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`); return; }
+      renderApp();
+    }, err => setAuthError("تعذر قراءة بيانات حسابك: " + err.message));
+  }
+
+  unsubOrders = onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), snap => {
+    ordersList = []; snap.forEach(d => ordersList.push({ id: d.id, ...d.data() }));
+    const activeIds = new Set(ordersList.map(o => o.id));
+    Object.keys(unsubResp).forEach(oid => { if (!activeIds.has(oid)) { unsubResp[oid](); delete unsubResp[oid]; delete respMap[oid]; } });
+    ordersList.forEach(o => {
+      if (!unsubResp[o.id]) {
+        unsubResp[o.id] = onSnapshot(collection(db, "orders", o.id, "resp"), rSnap => {
+          respMap[o.id] = {}; rSnap.forEach(rd => { respMap[o.id][rd.id] = rd.data(); });
+          if (myDoc && myDoc.status === "ok" && tab === "orders") renderApp();
+        });
+      }
+    });
+    if (myDoc && myDoc.status === "ok" && tab === "orders") renderApp();
+  }, err => console.warn("orders listener:", err.message));
+}
+
+onAuthStateChanged(auth, async user => {
+  me = user || null; myDoc = null; authErrMsg = "";
+  if (!me) {
+    if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+    if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+    if (unsubTx) { unsubTx(); unsubTx = null; }
+    Object.values(unsubResp).forEach(fn => fn && fn());
+    unsubResp = {};
+    renderAuthScreen("login", "worker");
+    return;
+  }
+  renderSetupScreen("جاري التحقق من بيانات حسابك...");
+  let initialDoc = null;
+  try {
+    const snap = await getDoc(doc(db, "users", me.uid));
+    if (snap.exists()) { initialDoc = snap.data(); myDoc = initialDoc; }
+  } catch (e) { setAuthError("خطأ أثناء قراءة بيانات الحساب: " + e.message); }
+  attachListeners(initialDoc);
+});
+</script>
+</body>
+</html>
