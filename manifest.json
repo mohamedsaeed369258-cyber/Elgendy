@@ -1,0 +1,24 @@
+{
+  "name": "الجندي جروب",
+  "short_name": "الجندي جروب",
+  "description": "منظومة تنظيم الأوردرات والعمال والقبض والسلف",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14213d",
+  "theme_color": "#14213d",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "./1797464250866.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "./1797464250866.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
