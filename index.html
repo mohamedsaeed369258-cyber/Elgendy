@@ -1,42 +1,58 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google" content="notranslate">
 <title>الجندي جروب</title>
 <meta name="theme-color" content="#14213d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eceef1;--card:#fff;--ink:#14213d;--mut:#5d6679;--line:#d6dae2;--ok:#16794c;--bad:#b91c1c;--warn:#b45309;--r:14px}
+:root{--bg:#eceef1;--card:#fff;--ink:#14213d;--mut:#5d6679;--line:#d6dae2;--ok:#16794c;--bad:#b91c1c;--warn:#b45309;--acc:#f59e0b;--r:14px}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1624;--card:#1a2338;--ink:#eef1f7;--mut:#9aa5bb;--line:#2b3650}}
 *{box-sizing:border-box;font-family:'Cairo',sans-serif}
 body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55}
-.wrap{max-width:560px;margin:0 auto;padding:12px}
+.wrap{max-width:680px;margin:0 auto;padding:12px 12px 48px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
-h1,h2,h3{margin:0 0 8px}
+h1,h2,h3,h4{margin:0 0 8px}
 h1{font-size:20px;font-weight:800}
 h2{font-size:16px;font-weight:800}
+h3{font-size:15px;font-weight:800}
 .mut{color:var(--mut);font-size:13px}
 .bad{color:var(--bad);font-size:13px;font-weight:700}
 .ok{color:var(--ok);font-size:13px;font-weight:700}
 .warn{color:var(--warn);font-size:13px;font-weight:700}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.flt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:12px}
 button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.acc{background:var(--acc);color:#14213d;border-color:var(--acc)}
 button.sm{padding:5px 10px;font-size:12px}
 button.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
 button.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
-input,select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;margin:4px 0 10px}
+button.warn{background:var(--warn);color:#fff;border-color:var(--warn)}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;margin:4px 0 10px}
+textarea{min-height:70px;resize:vertical}
 input[type=file]{padding:6px}
 .pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--line)}
-.logo{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff}
+.age-pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:800;background:rgba(245,158,11,.18);color:var(--warn);border:1px solid rgba(245,158,11,.35);margin-right:4px}
+.logo{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;flex-shrink:0}
+.avatar-sm{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;flex-shrink:0}
+.avatar-lg{width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--acc);background:#fff;flex-shrink:0}
 .hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
 #ov{position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;padding:14px}
 #app{display:none}
 .img-prev{max-width:140px;max-height:110px;border-radius:8px;border:1px solid var(--line);display:block;margin:4px 0 8px}
+.doc-img{width:100%;max-height:220px;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin:6px 0}
 .ltr{direction:ltr;unicode-bidi:embed;display:inline-block}
+.stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.stat-box{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:50;display:none;align-items:center;justify-content:center;padding:12px}
+.modal-bg.open{display:flex}
+.modal-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;width:100%;max-width:540px;max-height:88vh;overflow:auto}
+.click-row{cursor:pointer}
 </style>
 </head>
 <body>
@@ -52,6 +68,10 @@ input[type=file]{padding:6px}
 </div>
 <div id="app" class="wrap"></div>
 
+<div id="modalBg" class="modal-bg">
+  <div id="modalCard" class="modal-card"></div>
+</div>
+
 <script>
 setTimeout(function() {
   var b = document.getElementById("btnReload");
@@ -65,8 +85,31 @@ window.addEventListener("error", function(e) {
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  updatePassword,
+  deleteUser,
+  reauthenticateWithCredential,
+  EmailAuthProvider
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  query,
+  orderBy,
+  onSnapshot,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAJkTWZdfGjMGQMeFGtOGqspm0L6TYsp1I",
@@ -82,8 +125,9 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-let me = null, myDoc = null, usersMap = {}, ordersList = [], respMap = {}, tab = "orders", authErrMsg = "", busy = false;
-let unsubUsers = null, unsubOrders = null, unsubResp = {};
+let me = null, myDoc = null, usersMap = {}, ordersList = [], respMap = {}, txList = [];
+let tab = "orders", orderFilter = "upcoming", authErrMsg = "", busy = false;
+let unsubUsers = null, unsubOrders = null, unsubTx = null, unsubResp = {};
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
 const phoneToEmail = p => `${String(p || "").replace(/\D/g, "")}@elgondy.app`;
@@ -112,6 +156,57 @@ function compressImage(file, maxW = 800, quality = 0.72) {
   });
 }
 
+function calcAge(u) {
+  let bd = null;
+  if (u?.birthDate) {
+    bd = new Date(u.birthDate);
+  } else if (u?.nid && /^\d{14}$/.test(String(u.nid).trim())) {
+    const nid = String(u.nid).trim();
+    const cen = nid[0];
+    const yr = parseInt(nid.slice(1, 3), 10);
+    const mo = parseInt(nid.slice(3, 5), 10) - 1;
+    const da = parseInt(nid.slice(5, 7), 10);
+    const fullYr = cen === "3" ? 2000 + yr : 1900 + yr;
+    const cand = new Date(fullYr, mo, da);
+    if (!isNaN(cand.getTime())) bd = cand;
+  }
+  if (!bd || isNaN(bd.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - bd.getFullYear();
+  const m = now.getMonth() - bd.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < bd.getDate())) age--;
+  return age >= 0 && age <= 110 ? age : null;
+}
+
+function ageBadge(u) {
+  const age = calcAge(u);
+  return age !== null ? `<span class="age-pill">${age} سنة</span>` : "";
+}
+
+function getAvatar(uid, u) {
+  return u?.face || u?.avatar || LOGO;
+}
+
+function downloadImage(dataUrl, filename) {
+  if (!dataUrl) return alert("الصورة غير متوفرة للتنزيل");
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+function closeModal() {
+  const bg = document.getElementById("modalBg");
+  bg.classList.remove("open");
+  document.getElementById("modalCard").innerHTML = "";
+}
+
+document.getElementById("modalBg").addEventListener("click", e => {
+  if (e.target.id === "modalBg") closeModal();
+});
+
 function setAuthError(msg) {
   authErrMsg = msg || "";
   if (me && !myDoc) renderSetupScreen();
@@ -121,26 +216,105 @@ function renderSetupScreen(statusNote = "") {
   const ov = document.getElementById("ov");
   document.getElementById("app").style.display = "none";
   ov.style.display = "block";
+
+  const isRejected = myDoc?.status === "rejected";
+  const isBanned = myDoc?.status === "banned";
+
   ov.innerHTML = `
     <div class="wrap">
       <div class="card">
         <div class="row" style="justify-content:space-between">
           <div class="row">
-            <img class="logo" src="${LOGO}" alt="لوجو">
+            <img class="logo" src="${esc(getAvatar(me?.uid, myDoc))}" alt="لوجو">
             <div>
-              <h2>الجندي جروب</h2>
+              <h2>${esc(myDoc?.name || "الجندي جروب")} ${ageBadge(myDoc)}</h2>
               <div class="mut ltr">${esc(me?.email || "")}</div>
             </div>
           </div>
           <button class="sm" id="btnLogoutSetup">خروج</button>
         </div>
+
         <p style="margin-top:12px">${esc(statusNote || "جاري تجهيز حسابك...")}</p>
+
+        ${isRejected ? `
+          <div class="card" style="margin-top:10px;border-color:var(--bad)">
+            <div class="bad">تم رفض طلب الانضمام</div>
+            <div style="margin-top:4px"><strong>سبب الرفض:</strong> ${esc(myDoc.rejectReason || "لم يتم تحديد سبب")}</div>
+            <hr style="border:none;border-top:1px solid var(--line);margin:10px 0">
+            <h3>تعديل البيانات والصور وإعادة التقديم</h3>
+            <label>الاسم الرباعي</label>
+            <input id="reName" value="${esc(myDoc.name || "")}">
+            <label>اللقب (اختياري)</label>
+            <input id="reNick" value="${esc(myDoc.nick || "")}">
+            <label>إنت منين؟</label>
+            <input id="reArea" value="${esc(myDoc.area || "")}">
+            <label>صورة البطاقة الجديدة (اختياري)</label>
+            <input id="reCardFile" type="file" accept="image/*">
+            <label>صورة شخصية جديدة (اختياري)</label>
+            <input id="reFaceFile" type="file" accept="image/*">
+            <button class="acc" id="btnResubmit" style="width:100%">إعادة إرسال الطلب</button>
+            <div class="bad" id="reErr"></div>
+          </div>
+        ` : ""}
+
+        ${isBanned ? `<div class="bad" style="margin-top:8px">هذا الحساب محظور حالياً. تواصل مع الإدارة.</div>` : ""}
         ${authErrMsg ? `<p class="bad">خطأ: ${esc(authErrMsg)}</p>` : ""}
       </div>
     </div>
   `;
+
   const btnOut = document.getElementById("btnLogoutSetup");
   if (btnOut) btnOut.onclick = () => signOut(auth);
+
+  const btnRe = document.getElementById("btnResubmit");
+  if (btnRe) {
+    btnRe.onclick = async () => {
+      if (busy) return;
+      const reErr = document.getElementById("reErr");
+      reErr.textContent = "";
+      const name = document.getElementById("reName").value.trim();
+      const nick = document.getElementById("reNick").value.trim();
+      const area = document.getElementById("reArea").value.trim();
+      const cardFile = document.getElementById("reCardFile").files?.[0];
+      const faceFile = document.getElementById("reFaceFile").files?.[0];
+      if (name.split(/\s+/).filter(Boolean).length < 2) {
+        reErr.textContent = "اكتب الاسم كامل (على الأقل اسمين)";
+        return;
+      }
+      if (!area) {
+        reErr.textContent = "اكتب إنت منين";
+        return;
+      }
+      busy = true;
+      try {
+        const cardSnap = await getDoc(doc(db, "cards", me.uid));
+        const prevCard = cardSnap.exists() ? cardSnap.data() : {};
+        const cardData = cardFile ? await compressImage(cardFile, 800, 0.7) : (prevCard.card || "");
+        const faceData = faceFile ? await compressImage(faceFile, 700, 0.7) : (prevCard.face || myDoc.face || "");
+
+        await setDoc(doc(db, "cards", me.uid), {
+          ...prevCard,
+          card: cardData,
+          face: faceData,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+
+        await updateDoc(doc(db, "users", me.uid), {
+          name,
+          nick,
+          area,
+          face: faceData,
+          status: "pending",
+          rejectReason: "",
+          resubmittedAt: serverTimestamp()
+        });
+      } catch (e) {
+        reErr.textContent = e.message || "تعذر إعادة إرسال الطلب";
+      } finally {
+        busy = false;
+      }
+    };
+  }
 }
 
 function renderAuthScreen(mode = "login", regType = "worker") {
@@ -221,6 +395,8 @@ function renderAuthScreen(mode = "login", regType = "worker") {
         <input id="wArea" placeholder="المدينة أو المنطقة">
         <label>رقم البطاقة (14 رقم)</label>
         <input id="wNid" type="tel" inputmode="numeric" maxlength="14" placeholder="14 رقم">
+        <label>تاريخ الميلاد (اختياري - يُحسب تلقائياً من الرقم القومي)</label>
+        <input id="wBirthDate" type="date">
         <label>صورة البطاقة</label>
         <input id="wCardFile" type="file" accept="image/*">
         <img id="wCardPrev" class="img-prev" style="display:none" alt="معاينة البطاقة">
@@ -248,6 +424,7 @@ function renderAuthScreen(mode = "login", regType = "worker") {
         const phone = document.getElementById("wPhone").value.trim();
         const area = document.getElementById("wArea").value.trim();
         const nid = document.getElementById("wNid").value.trim();
+        const birthDate = document.getElementById("wBirthDate").value;
         const pw = document.getElementById("wPass").value;
         const cardInput = document.getElementById("wCardFile");
         const faceInput = document.getElementById("wFaceFile");
@@ -256,247 +433,3 @@ function renderAuthScreen(mode = "login", regType = "worker") {
         if (!area) return showErr("اكتب إنت منين");
         if (!isValidNid(nid)) return showErr("رقم البطاقة لازم يكون 14 رقم صحيح");
         if (!pw || pw.length < 6) return showErr("الباسورد لازم 6 أحرف أو أرقام على الأقل");
-        busy = true; showErr("");
-        try {
-          if (!cardData && cardInput.files?.[0]) cardData = await compressImage(cardInput.files[0], 800, 0.7);
-          if (!faceData && faceInput.files?.[0]) faceData = await compressImage(faceInput.files[0], 700, 0.7);
-          if (!cardData || !faceData) { busy = false; return showErr("ارفع صورة البطاقة والصورة الشخصية الأول"); }
-          const cred = await createUserWithEmailAndPassword(auth, phoneToEmail(phone), pw);
-          const uid = cred.user.uid;
-          await setDoc(doc(db, "cards", uid), { card: cardData, face: faceData, updatedAt: serverTimestamp() });
-          await setDoc(doc(db, "users", uid), { name, nick, phone, area, nid, status: "pending", role: "worker", perms: {}, createdAt: serverTimestamp() });
-        } catch (e) { showErr(e.message || "حصل خطأ أثناء التسجيل"); }
-        finally { busy = false; }
-      };
-    } else {
-      regFormBox.innerHTML = `
-        <label>اسم صاحب الجروب</label>
-        <input id="oName" placeholder="الاسم">
-        <label>رقم التليفون</label>
-        <input id="oPhone" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx">
-        <label>كلمة المرور (6 حروف أو أرقام على الأقل)</label>
-        <input id="oPass" type="password" placeholder="كلمة المرور">
-        <button class="pri" id="btnRegOwner" style="width:100%">تسجيل صاحب الجروب</button>
-      `;
-      document.getElementById("btnRegOwner").onclick = async () => {
-        if (busy) return;
-        const name = document.getElementById("oName").value.trim();
-        const phone = document.getElementById("oPhone").value.trim();
-        const pw = document.getElementById("oPass").value;
-        if (!name) return showErr("اكتب الاسم");
-        if (!isValidPhone(phone)) return showErr("رقم التليفون لازم 11 رقم ويبدأ بـ 01");
-        if (!pw || pw.length < 6) return showErr("الباسورد لازم 6 أحرف أو أرقام على الأقل");
-        busy = true; showErr("");
-        try {
-          const cfgSnap = await getDoc(doc(db, "config", "owner"));
-          if (cfgSnap.exists()) { busy = false; return showErr("حساب صاحب الجروب مسجل بالفعل"); }
-          const cred = await createUserWithEmailAndPassword(auth, phoneToEmail(phone), pw);
-          const uid = cred.user.uid;
-          await setDoc(doc(db, "config", "owner"), { uid });
-          await setDoc(doc(db, "users", uid), { name, nick: "", phone, area: "", nid: "", status: "ok", role: "owner", perms: { approve: true, orders: true, cards: true, pay: true }, createdAt: serverTimestamp() });
-        } catch (e) { showErr(e.message || "تعذر إنشاء حساب صاحب الجروب"); }
-        finally { busy = false; }
-      };
-    }
-  }
-}
-
-function isStaff(docObj = myDoc) { return docObj && docObj.status === "ok" && (docObj.role === "owner" || docObj.role === "admin"); }
-function can(perm) { if (!isStaff(myDoc)) return false; if (myDoc.role === "owner") return true; return Boolean(myDoc.perms && myDoc.perms[perm]); }
-
-function renderApp() {
-  document.getElementById("ov").style.display = "none";
-  const appEl = document.getElementById("app");
-  appEl.style.display = "block";
-  const roleLabel = myDoc.role === "owner" ? "صاحب الجروب" : (myDoc.role === "admin" ? "أدمن" : "عامل");
-  const pendingList = Object.entries(usersMap).map(([id, u]) => ({ id, ...u })).filter(u => u.status === "pending");
-
-  let navHtml = `<button class="${tab === "orders" ? "pri" : ""}" id="tOrders">الأوردرات</button>`;
-  if (can("approve")) navHtml += `<button class="${tab === "reqs" ? "pri" : ""}" id="tReqs">الطلبات (${pendingList.length})</button>`;
-  if (isStaff(myDoc)) navHtml += `<button class="${tab === "workers" ? "pri" : ""}" id="tWorkers">العمال</button>`;
-
-  appEl.innerHTML = `
-    <div class="card">
-      <div class="hdr">
-        <div class="row">
-          <img class="logo" src="${LOGO}" alt="لوجو">
-          <div>
-            <h2>${esc(myDoc.name)}</h2>
-            <div class="mut">${esc(roleLabel)} • <span class="ltr">${esc(myDoc.phone || "")}</span></div>
-          </div>
-        </div>
-        <button class="sm" id="btnLogout">خروج</button>
-      </div>
-      <div class="tabs">${navHtml}</div>
-    </div>
-    <div id="viewBody"></div>
-  `;
-
-  document.getElementById("btnLogout").onclick = () => signOut(auth);
-  document.getElementById("tOrders").onclick = () => { tab = "orders"; renderApp(); };
-  if (document.getElementById("tReqs")) document.getElementById("tReqs").onclick = () => { tab = "reqs"; renderApp(); };
-  if (document.getElementById("tWorkers")) document.getElementById("tWorkers").onclick = () => { tab = "workers"; renderApp(); };
-
-  const body = document.getElementById("viewBody");
-  if (tab === "orders") {
-    let createFormHtml = can("orders") ? `
-      <div class="card">
-        <h2>أوردر جديد</h2>
-        <label>اسم الأوردر</label><input id="oTitle" placeholder="مثال: ماتش الأهلي - بوابات">
-        <label>التاريخ</label><input id="oDate" type="date">
-        <label>الوقت</label><input id="oTime" type="time">
-        <label>المكان</label><input id="oPlace" placeholder="المكان">
-        <label>العدد المطلوب</label><input id="oNeed" type="number" min="1" placeholder="مثال: 20">
-        <button class="pri" id="btnAddOrder" style="width:100%">نشر الأوردر</button>
-      </div>` : "";
-
-    const ordersHtml = ordersList.length ? ordersList.map(o => {
-      const rObj = respMap[o.id] || {};
-      const yesList = Object.entries(rObj).filter(([, v]) => v && v.yes === true).map(([uid, v]) => ({ uid, ...v })).sort((a, b) => (a.t?.toMillis?.() || 0) - (b.t?.toMillis?.() || 0));
-      const need = Number(o.need || 0);
-      const myIdx = yesList.findIndex(x => x.uid === me.uid);
-      const myResp = rObj[me.uid];
-      let statusBadge = "";
-      if (myResp) {
-        if (myResp.yes === false) statusBadge = `<span class="pill">مش جاي</span>`;
-        else if (myIdx !== -1 && myIdx < need) statusBadge = `<span class="pill ok">مؤكد (${myIdx + 1} من ${need})</span>`;
-        else statusBadge = `<span class="pill warn">احتياطي رقم ${myIdx - need + 1}</span>`;
-      }
-      return `
-        <div class="card">
-          <div class="row" style="justify-content:space-between"><h3>${esc(o.title)}</h3>${statusBadge}</div>
-          <div class="mut">التاريخ: ${esc(o.date || "-")} | الوقت: ${esc(o.time || "-")} | المكان: ${esc(o.place || "-")}</div>
-          <div class="mut" style="margin-top:4px">المطلوب: ${need} | المؤكدون: ${Math.min(yesList.length, need)} | الاحتياطي: ${Math.max(0, yesList.length - need)}</div>
-          <div class="row" style="margin-top:10px">
-            <button class="sm ok btn-yes" data-oid="${esc(o.id)}">جاي</button>
-            <button class="sm btn-no" data-oid="${esc(o.id)}">مش جاي</button>
-            ${can("orders") ? `<button class="sm bad btn-del-order" data-oid="${esc(o.id)}">حذف</button>` : ""}
-          </div>
-        </div>`;
-    }).join("") : `<div class="card"><p class="mut">مفيش أوردرات حالياً.</p></div>`;
-
-    body.innerHTML = createFormHtml + ordersHtml;
-    if (document.getElementById("btnAddOrder")) {
-      document.getElementById("btnAddOrder").onclick = async () => {
-        const title = document.getElementById("oTitle").value.trim();
-        const date = document.getElementById("oDate").value;
-        const time = document.getElementById("oTime").value;
-        const place = document.getElementById("oPlace").value.trim();
-        const need = Number(document.getElementById("oNeed").value);
-        if (!title || !need || need < 1) return alert("اكتب اسم الأوردر والعدد المطلوب");
-        await addDoc(collection(db, "orders"), { title, date, time, place, need, createdAt: serverTimestamp() });
-        document.getElementById("oTitle").value = ""; document.getElementById("oPlace").value = ""; document.getElementById("oNeed").value = "";
-      };
-    }
-    body.querySelectorAll(".btn-yes").forEach(btn => { btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), { o: btn.dataset.oid, yes: true, t: serverTimestamp(), name: myDoc.nick || myDoc.name || "" }); });
-    body.querySelectorAll(".btn-no").forEach(btn => { btn.onclick = () => setDoc(doc(db, "orders", btn.dataset.oid, "resp", me.uid), { o: btn.dataset.oid, yes: false, t: serverTimestamp(), name: myDoc.nick || myDoc.name || "" }); });
-    body.querySelectorAll(".btn-del-order").forEach(btn => { btn.onclick = async () => { if (confirm("متأكد من حذف الأوردر؟")) await deleteDoc(doc(db, "orders", btn.dataset.oid)); }; });
-  } else if (tab === "reqs" && can("approve")) {
-    body.innerHTML = `
-      <div class="card">
-        <h2>طلبات الانضمام (${pendingList.length})</h2>
-        <div id="reqsList">
-          ${pendingList.length ? pendingList.map(u => `
-            <div class="card" style="margin-top:10px">
-              <h3>${esc(u.name)} ${u.nick ? `(${esc(u.nick)})` : ""}</h3>
-              <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")} | بطاقة: ${esc(u.nid || "-")}</div>
-              <div id="cardBox_${esc(u.id)}" class="mut" style="margin-top:6px"></div>
-              <div class="row" style="margin-top:10px">
-                <button class="sm btn-show-card" data-uid="${esc(u.id)}">عرض البطاقة</button>
-                <button class="sm ok btn-app" data-uid="${esc(u.id)}">قبول</button>
-                <button class="sm bad btn-rej" data-uid="${esc(u.id)}">رفض</button>
-              </div>
-            </div>`).join("") : `<p class="mut">مفيش طلبات جديدة</p>`}
-        </div>
-      </div>`;
-    body.querySelectorAll(".btn-show-card").forEach(btn => {
-      btn.onclick = async () => {
-        const uid = btn.dataset.uid, box = document.getElementById("cardBox_" + uid);
-        if (!can("cards")) { box.innerHTML = `<span class="bad">معندكش صلاحية عرض الصور</span>`; return; }
-        box.textContent = "جاري تحميل الصور...";
-        const snap = await getDoc(doc(db, "cards", uid));
-        if (!snap.exists()) { box.innerHTML = `<span class="mut">لا توجد صور محفوظة</span>`; return; }
-        const d = snap.data();
-        box.innerHTML = `<div class="row">${d.card ? `<img src="${d.card}" class="img-prev" alt="البطاقة">` : ""}${d.face ? `<img src="${d.face}" class="img-prev" alt="الشخصية">` : ""}</div>`;
-      };
-    });
-    body.querySelectorAll(".btn-app").forEach(btn => { btn.onclick = () => updateDoc(doc(db, "users", btn.dataset.uid), { status: "ok" }); });
-    body.querySelectorAll(".btn-rej").forEach(btn => { btn.onclick = async () => { if (confirm("رفض وحذف طلب العامل؟")) await deleteDoc(doc(db, "users", btn.dataset.uid)); }; });
-  } else if (tab === "workers" && isStaff(myDoc)) {
-    const allUsers = Object.entries(usersMap).map(([id, u]) => ({ id, ...u }));
-    body.innerHTML = `<div class="card"><h2>العمال (${allUsers.length})</h2><input id="wSearch" placeholder="بحث بالاسم أو اللقب أو التليفون أو رقم البطاقة..."><div id="wList"></div></div>`;
-    const drawList = () => {
-      const q = (document.getElementById("wSearch")?.value || "").trim().toLowerCase();
-      const filtered = allUsers.filter(u => !q || String(u.name || "").toLowerCase().includes(q) || String(u.nick || "").toLowerCase().includes(q) || String(u.phone || "").includes(q) || String(u.nid || "").includes(q));
-      document.getElementById("wList").innerHTML = filtered.map(u => `
-        <div class="card" style="margin-top:8px">
-          <b>${esc(u.name)}</b> ${u.nick ? `<span class="pill">${esc(u.nick)}</span>` : ""} <span class="pill">${esc(u.status)}</span>
-          <div class="mut">تليفون: ${esc(u.phone || "-")} | من: ${esc(u.area || "-")} | بطاقة: ${esc(u.nid || "-")}</div>
-        </div>`).join("") || `<p class="mut">لا يوجد نتائج</p>`;
-    };
-    drawList();
-    document.getElementById("wSearch").oninput = drawList;
-  }
-}
-
-function attachListeners(userDocData) {
-  if (unsubUsers) { unsubUsers(); unsubUsers = null; }
-  if (unsubOrders) { unsubOrders(); unsubOrders = null; }
-  Object.values(unsubResp).forEach(fn => fn && fn());
-  unsubResp = {};
-
-  if (isStaff(userDocData)) {
-    unsubUsers = onSnapshot(collection(db, "users"), snap => {
-      usersMap = {}; snap.forEach(d => { usersMap[d.id] = d.data(); });
-      myDoc = usersMap[me.uid] || userDocData || null;
-      if (!myDoc) { renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم..."); return; }
-      if (myDoc.status !== "ok") { renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`); return; }
-      renderApp();
-    }, err => setAuthError("تعذر قراءة بيانات المستخدمين: " + err.message));
-  } else {
-    unsubUsers = onSnapshot(doc(db, "users", me.uid), snap => {
-      myDoc = snap.exists() ? snap.data() : null;
-      if (!myDoc) { usersMap = {}; renderSetupScreen("الحساب مسجل في الدخول، وجاري انتظار أو إنشاء ملف المستخدم..."); return; }
-      usersMap = { [me.uid]: myDoc };
-      if (myDoc.status !== "ok") { renderSetupScreen(`حالة الحساب الحالية: ${myDoc.status} — في انتظار موافقة الإدارة.`); return; }
-      renderApp();
-    }, err => setAuthError("تعذر قراءة بيانات حسابك: " + err.message));
-  }
-
-  unsubOrders = onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), snap => {
-    ordersList = []; snap.forEach(d => ordersList.push({ id: d.id, ...d.data() }));
-    const activeIds = new Set(ordersList.map(o => o.id));
-    Object.keys(unsubResp).forEach(oid => { if (!activeIds.has(oid)) { unsubResp[oid](); delete unsubResp[oid]; delete respMap[oid]; } });
-    ordersList.forEach(o => {
-      if (!unsubResp[o.id]) {
-        unsubResp[o.id] = onSnapshot(collection(db, "orders", o.id, "resp"), rSnap => {
-          respMap[o.id] = {}; rSnap.forEach(rd => { respMap[o.id][rd.id] = rd.data(); });
-          if (myDoc && myDoc.status === "ok" && tab === "orders") renderApp();
-        });
-      }
-    });
-    if (myDoc && myDoc.status === "ok" && tab === "orders") renderApp();
-  }, err => console.warn("orders listener:", err.message));
-}
-
-onAuthStateChanged(auth, async user => {
-  me = user || null; myDoc = null; authErrMsg = "";
-  if (!me) {
-    if (unsubUsers) { unsubUsers(); unsubUsers = null; }
-    if (unsubOrders) { unsubOrders(); unsubOrders = null; }
-    Object.values(unsubResp).forEach(fn => fn && fn());
-    unsubResp = {};
-    renderAuthScreen("login", "worker");
-    return;
-  }
-  renderSetupScreen("جاري التحقق من بيانات حسابك...");
-  let initialDoc = null;
-  try {
-    const snap = await getDoc(doc(db, "users", me.uid));
-    if (snap.exists()) { initialDoc = snap.data(); myDoc = initialDoc; }
-  } catch (e) { setAuthError("خطأ أثناء قراءة بيانات الحساب: " + e.message); }
-  attachListeners(initialDoc);
-});
-</script>
-</body>
-</html>
