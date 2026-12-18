@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.mohamedsaeed369258.elgendy",
+      "sha256_cert_fingerprints": [
+        "68:8E:7F:1D:86:35:15:42:C3:9C:BE:92:65:E0:16:FD:17:A7:B5:7F:0B:72:C0:56:75:CE:64:37:71:ED:FC:2A"
+      ]
+    }
+  }
+]
